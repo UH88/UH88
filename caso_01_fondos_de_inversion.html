@@ -1,0 +1,1989 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Caso Insignia · Rediseño E2E de Contratación de Fondos de Inversión</title>
+
+  <!-- Tipografías Homologadas: Plus Jakarta Sans (400, 600, 700) + JetBrains Mono (400, 600) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            canvas: '#090A0F',
+            surface: '#11131C',
+            surfaceHover: '#171A26',
+            surfaceLight: '#1E2232',
+            /* WCAG AA (>= 5.4:1 con texto blanco) */
+            accent: '#2563EB',
+            accentGlow: '#60A5FA',
+            gain: '#10B981',
+            leak: '#F43F5E',
+            warn: '#F59E0B',
+            txtMain: '#F8FAFC',
+            txtMuted: '#94A3B8',
+            /* WCAG AA (>= 6.4:1 sobre canvas/surface) */
+            txtDim: '#8B9BB4',
+            /* Paleta de alta fidelidad para el prototipo móvil */
+            bankNavy: '#072146',
+            bankBlue: '#1464A5',
+            bankRoyal: '#004481',
+            bankSky: '#D4EDFC',
+            bankMint: '#E2F5EA'
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* ==========================================================================
+       SISTEMA DE DISEÑO & ESCALA TIPOGRÁFICA HOMOLOGADA (WCAG AA)
+       ========================================================================== */
+    body {
+      background-color: #090A0F;
+      color: #F8FAFC;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      overflow-x: hidden;
+      line-height: 1.625;
+    }
+
+    .bento-card {
+      background: linear-gradient(180deg, rgba(23, 26, 38, 0.78) 0%, rgba(17, 19, 28, 0.96) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    /* Accesibilidad: foco visible claro para navegación por teclado */
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid #60A5FA;
+      outline-offset: 2px;
+    }
+
+    /* Foco visible de alto contraste dentro del dispositivo móvil (fondo claro) */
+    .device-shell button:focus-visible,
+    .device-shell select:focus-visible,
+    .device-shell input:focus-visible {
+      outline: 2px solid #004481;
+      outline-offset: 2px;
+    }
+
+    /* Affordance pulsante respetando prefers-reduced-motion */
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.85; }
+      70% { transform: scale(1.45); opacity: 0; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .affordance-dot::before {
+        content: '';
+        position: absolute;
+        inset: -3px;
+        border-radius: 9999px;
+        background-color: currentColor;
+        animation: pulseRing 2s infinite;
+      }
+    }
+
+    /* Transición suave de vistas en el dispositivo móvil */
+    .state-enter {
+      animation: stateEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes stateEnter {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Hardware frame de alta fidelidad */
+    .device-shell {
+      background: #FFFFFF;
+      border: 7px solid #232738;
+      box-shadow: 0 32px 64px -15px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.1);
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .nav-pill[aria-current="location"] {
+      background-color: rgba(37, 99, 235, 0.22);
+      color: #60A5FA;
+      border-color: rgba(96, 165, 250, 0.45);
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+  </style>
+</head>
+<body class="antialiased selection:bg-accent selection:text-white">
+
+  <!-- Toast de retroalimentación UI -->
+  <div id="toast" role="status" aria-live="polite" class="fixed bottom-5 right-5 z-50 hidden bg-surfaceLight text-txtMain border border-accent/50 px-4 py-3 rounded-xl shadow-2xl font-mono text-xs flex items-center gap-3">
+    <span class="w-2 h-2 rounded-full bg-gain" aria-hidden="true"></span>
+    <span id="toast-msg">Acción ejecutada</span>
+  </div>
+
+  <!-- Barra de navegación flotante entre secciones + indicador de lectura -->
+  <header class="sticky top-0 z-40 bg-canvas/85 backdrop-blur-md border-b border-white/10">
+    <nav aria-label="Navegación del caso de estudio" class="max-w-6xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5 shrink-0">
+        <a href="index.html" class="font-mono text-xs font-bold tracking-wider text-txtMain hover:text-accentGlow transition-colors flex items-center gap-1.5 rounded px-1.5 py-1">
+          <span class="text-accentGlow" aria-hidden="true">←</span>
+          <span>URICK HERNÁNDEZ</span>
+        </a>
+        <span class="hidden sm:inline text-white/15 font-mono text-xs">/</span>
+        <span class="hidden sm:inline font-mono text-[11px] text-txtDim">CASO 01</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+        <a href="#sec-01" data-nav-target="sec-01" class="nav-pill px-2.5 py-1 rounded-lg border border-transparent font-mono text-xs text-txtMuted hover:text-txtMain hover:bg-white/5 transition-all whitespace-nowrap">
+          01 · Situación
+        </a>
+        <a href="#sec-02" data-nav-target="sec-02" class="nav-pill px-2.5 py-1 rounded-lg border border-transparent font-mono text-xs text-txtMuted hover:text-txtMain hover:bg-white/5 transition-all whitespace-nowrap">
+          02 · Arquitectura
+        </a>
+        <a href="#sec-03" data-nav-target="sec-03" class="nav-pill px-2.5 py-1 rounded-lg border border-transparent font-mono text-xs text-txtMuted hover:text-txtMain hover:bg-white/5 transition-all whitespace-nowrap">
+          03 · Decisiones
+        </a>
+        <a href="#sec-04" data-nav-target="sec-04" class="nav-pill px-2.5 py-1 rounded-lg border border-transparent font-mono text-xs text-txtMuted hover:text-txtMain hover:bg-white/5 transition-all whitespace-nowrap">
+          04 · Prototipo
+        </a>
+        <a href="#sec-05" data-nav-target="sec-05" class="nav-pill px-2.5 py-1 rounded-lg border border-transparent font-mono text-xs text-txtMuted hover:text-txtMain hover:bg-white/5 transition-all whitespace-nowrap">
+          05 · Impacto
+        </a>
+        <span class="h-4 w-px bg-white/10 mx-1 shrink-0" aria-hidden="true"></span>
+        <a href="caso_02_pago_de_impuestos_aduanales.html" class="px-2.5 py-1 rounded-lg border border-white/10 font-mono text-xs text-txtMuted hover:text-txtMain hover:bg-white/5 transition-all whitespace-nowrap">
+          Caso 02
+        </a>
+        <a href="CV_Urick_Hernandez.pdf" download class="px-2.5 py-1 rounded-lg bg-surfaceLight hover:bg-accent text-txtMain hover:text-white border border-white/15 hover:border-accent font-mono text-xs font-semibold transition-all whitespace-nowrap">
+          CV ↓
+        </a>
+      </div>
+    </nav>
+    <!-- Barra de progreso de lectura -->
+    <div class="w-full h-[2px] bg-white/5" aria-hidden="true">
+      <div id="read-progress" class="h-full bg-gradient-to-r from-accent to-gain transition-[width] duration-100" style="width: 0%;"></div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-8 py-10 sm:py-16 space-y-24">
+
+    <!-- =====================================================================
+         HERO & FICHA EJECUTIVA
+    ====================================================================== -->
+    <section aria-labelledby="hero-title" class="space-y-8">
+      <!-- Badges superiores -->
+      <div class="flex flex-wrap items-center gap-2.5 font-mono text-xs">
+        <span class="px-3 py-1 rounded-full bg-accent/20 text-accentGlow border border-accent/40 font-semibold">
+          CASE STUDY · E2E
+        </span>
+        <span class="px-3 py-1 rounded-full bg-surface text-txtMuted border border-white/10">
+          Catálogo +60 Fondos
+        </span>
+        <span class="px-3 py-1 rounded-full bg-surface text-txtMuted border border-white/10">
+          Duración · 2 Qs
+        </span>
+        <span class="px-3 py-1 rounded-full bg-gain/10 text-gain border border-gain/25 font-semibold">
+          ● En productivo
+        </span>
+      </div>
+
+      <!-- Título y Subtítulo -->
+      <div class="max-w-4xl space-y-4">
+        <h1 id="hero-title" class="scroll-mt-24 text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.08] text-txtMain">
+          Rediseño E2E de contratación de Fondos de Inversión
+        </h1>
+        <p class="text-base sm:text-lg text-txtMuted leading-relaxed max-w-3xl">
+          Cómo transformamos un funnel técnico con <span class="px-1.5 py-0.5 rounded bg-leak/15 text-leak font-mono font-semibold text-sm">alta deserción temprana</span> en una experiencia guiada que reduce a la mitad las decisiones críticas del usuario para habilitar un catálogo de <span class="px-1.5 py-0.5 rounded bg-accent/20 text-accentGlow font-mono font-semibold text-sm">+60 fondos</span>.
+        </p>
+      </div>
+
+      <!-- 4 Tarjetas KPI Dominantes -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Card 01 (Principal): Carga Cognitiva -->
+        <div class="bento-card p-6 rounded-2xl flex flex-col justify-between border-accent/40">
+          <div class="flex items-center justify-between font-mono text-xs text-txtMuted mb-4">
+            <span>CARGA COGNITIVA</span>
+            <span class="px-2 py-0.5 rounded bg-gain/15 text-gain font-semibold">-50.00 %</span>
+          </div>
+          <div>
+            <div class="text-4xl sm:text-5xl font-bold tracking-tight text-txtMain font-mono">4 → 2</div>
+            <p class="leading-relaxed text-sm font-semibold text-txtMain mt-2">Decisiones críticas del usuario</p>
+            <div class="mt-4 flex items-center gap-2">
+              <span class="flex-1 py-1.5 text-center rounded-lg bg-accent/20 border border-accent/40 font-mono text-xs text-accentGlow font-semibold">1. Fondo</span>
+              <span class="flex-1 py-1.5 text-center rounded-lg bg-accent/20 border border-accent/40 font-mono text-xs text-accentGlow font-semibold">2. Monto</span>
+            </div>
+            <p class="leading-relaxed font-mono text-xs text-txtDim mt-2.5">Cuenta, perfil legal y T&C automatizados</p>
+          </div>
+        </div>
+
+        <!-- Card 02: Eficiencia de Flujo -->
+        <div class="bento-card p-6 rounded-2xl flex flex-col justify-between">
+          <div class="flex items-center justify-between font-mono text-xs text-txtMuted mb-4">
+            <span>EFICIENCIA DE FLUJO</span>
+            <span class="px-2 py-0.5 rounded bg-gain/15 text-gain font-semibold">VALIDADO</span>
+          </div>
+          <div>
+            <div class="text-4xl sm:text-5xl font-bold tracking-tight text-gain font-mono">-30.8 %</div>
+            <p class="leading-relaxed text-sm font-semibold text-txtMain mt-2">Pantallas en el funnel</p>
+            <div class="mt-4 space-y-1.5 font-mono text-xs">
+              <div class="flex justify-between text-txtDim"><span>As-Is (9 pasos)</span><span>13 pantallas</span></div>
+              <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                <div class="bg-txtDim h-full w-full"></div>
+              </div>
+              <div class="flex justify-between text-gain font-semibold pt-1"><span>To-Be (6 pasos)</span><span>9 pantallas</span></div>
+              <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                <div class="bg-gain h-full w-[69%]"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 03: Escala Usabilidad -->
+        <div class="bento-card p-6 rounded-2xl flex flex-col justify-between">
+          <div class="flex items-center justify-between font-mono text-xs text-txtMuted mb-4">
+            <span>ESCALA USABILIDAD</span>
+            <span class="px-2 py-0.5 rounded bg-accent/20 text-accentGlow font-semibold">n = 16</span>
+          </div>
+          <div>
+            <div class="flex items-baseline gap-2">
+              <span class="text-4xl sm:text-5xl font-bold tracking-tight text-accentGlow font-mono">80.3</span>
+              <span class="font-mono text-sm text-txtDim">/ 100</span>
+            </div>
+            <p class="leading-relaxed text-sm font-semibold text-txtMain mt-2">Puntuación SUS (Rango excelente)</p>
+            <div class="mt-4">
+              <div class="relative w-full h-2.5 rounded-full bg-gradient-to-r from-leak via-warn to-gain" role="img" aria-label="Puntuación SUS 80.3 de 100">
+                <div class="absolute -top-1 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-2 border-canvas shadow" style="left: 80.3%;"></div>
+              </div>
+              <div class="flex justify-between font-mono text-xs text-txtDim mt-1.5">
+                <span>50</span>
+                <span>68 (Prom)</span>
+                <span>100</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 04: Oportunidad Base -->
+        <div class="bento-card p-6 rounded-2xl flex flex-col justify-between">
+          <div class="flex items-center justify-between font-mono text-xs text-txtMuted mb-4">
+            <span>OPORTUNIDAD BASE</span>
+            <span class="px-2 py-0.5 rounded bg-leak/15 text-leak font-semibold">BASELINE</span>
+          </div>
+          <div>
+            <div class="text-3xl sm:text-4xl font-bold tracking-tight text-leak font-mono">+ de 2/3</div>
+            <p class="leading-relaxed text-sm font-semibold text-txtMain mt-2">Abandono antes de 1ª compra</p>
+            <p class="leading-relaxed font-mono text-xs text-txtMuted mt-1">Mayoría abandona antes de elegir fondo</p>
+            <div class="mt-3 pt-3 border-t border-white/10 grid grid-cols-2 gap-2 font-mono text-xs">
+              <div>
+                <span class="text-txtDim block text-xs">CATÁLOGO</span>
+                <span class="font-semibold text-txtMain">+60 fondos</span>
+              </div>
+              <div>
+                <span class="text-txtDim block text-xs">BASE ELEGIBLE</span>
+                <span class="font-semibold text-warn">Baja adopción</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barra de Metadatos (3 columnas limpias) -->
+      <div class="bento-card rounded-2xl p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
+        <div>
+          <span class="font-mono text-xs uppercase tracking-wider text-accentGlow font-semibold block mb-1">Rol & Liderazgo</span>
+          <p class="text-txtMain leading-relaxed"><strong>Sr Product Designer</strong> · Estrategia UX E2E, arquitectura de información, prototipado y negociación multidisciplinaria.</p>
+        </div>
+        <div>
+          <span class="font-mono text-xs uppercase tracking-wider text-accentGlow font-semibold block mb-1">Ecosistema</span>
+          <p class="text-txtMain leading-relaxed">Banca Móvil · Catálogo abierto de inversión (<strong class="font-mono text-accentGlow">+60 fondos</strong> disponibles para personas físicas).</p>
+        </div>
+        <div>
+          <span class="font-mono text-xs uppercase tracking-wider text-accentGlow font-semibold block mb-1">Colaboración</span>
+          <p class="text-txtMuted leading-relaxed">Producto, Funnels, Cumplimiento y Legal, Tecnología, Design Systems, Content UX y Ciencias del Comportamiento.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SECCIÓN 01 // SITUACIÓN Y OBJETIVO
+    ====================================================================== -->
+    <section id="sec-01" aria-labelledby="bloque-1-title" class="scroll-mt-24 space-y-6">
+      <div>
+        <span class="font-mono text-xs uppercase tracking-widest text-accentGlow font-semibold block mb-1.5">
+          01 // SITUACIÓN Y OBJETIVO
+        </span>
+        <h2 id="bloque-1-title" class="text-2xl sm:text-3xl font-bold tracking-tight">
+          Diagnóstico y Cambio de Paradigma
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <!-- Bloque 1.1: El problema real de conversión -->
+        <div class="lg:col-span-6 bento-card p-6 sm:p-8 rounded-2xl flex flex-col justify-between space-y-6">
+          <div class="space-y-3">
+            <span class="font-mono text-xs uppercase tracking-widest text-leak font-semibold block">
+              EL PROBLEMA REAL DE CONVERSIÓN
+            </span>
+            <h3 class="text-xl font-bold text-txtMain">
+              No era falta de oferta ni exceso de clics, sino decisiones prematuras
+            </h3>
+            <p class="text-sm text-txtMuted leading-relaxed">
+              Con <span class="font-mono text-txtMain font-semibold">+60 fondos</span> disponibles, <span class="font-mono text-leak font-semibold">más de dos tercios de los interesados abandonaba antes de completar su primera compra</span> <span class="font-mono text-warn font-semibold">y la gran mayoría de clientes elegibles mantenía su saldo sin invertir.</span> El proceso obligaba a tomar definiciones técnicas antes de mostrar valor:
+            </p>
+          </div>
+
+          <div class="space-y-5 pt-2 border-t border-white/10">
+            <div class="space-y-1">
+              <div class="font-mono text-xs text-leak font-semibold">01 · Compromiso antes de valor</div>
+              <p class="text-sm text-txtMuted leading-relaxed">
+                Pedía elegir cuenta bancaria y autodefinirse entre tecnicismos (<span class="text-txtMain font-semibold">"Comercialización" vs. "Ejecución"</span>) antes de conocer los fondos disponibles.
+              </p>
+            </div>
+            <div class="space-y-1">
+              <div class="font-mono text-xs text-leak font-semibold">02 · Taxonomía bursátil intimidante</div>
+              <p class="text-sm text-txtMuted leading-relaxed">
+                Las etiquetas de los fondos como <span class="text-txtMain font-semibold">"Deuda"</span> o <span class="text-txtMain font-semibold">"Multiestrategia"</span> no explicaban su propósito y activaban miedo a adquirir una deuda o percepción de exclusividad.
+              </p>
+            </div>
+            <div class="space-y-1">
+              <div class="font-mono text-xs text-leak font-semibold">03 · Falta de claridad en el cálculo de títulos</div>
+              <p class="text-sm text-txtMuted leading-relaxed">
+                El monto ingresado se ajustaba automáticamente sin explicar el precio por título ni qué pasaba con el dinero restante, generando desconfianza al invertir.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bloque 1.2: Funnel original completo (9 pasos en 13 pantallas) -->
+        <div class="lg:col-span-6 bento-card p-6 sm:p-8 rounded-2xl flex flex-col justify-between space-y-5">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="space-y-1">
+              <span class="font-mono text-xs uppercase tracking-widest text-leak font-semibold block">
+                FUNNEL ORIGINAL (9 PASOS EN 13 PANTALLAS)
+              </span>
+              <h3 class="text-xl font-bold text-txtMain">
+                Mapa de abandono en el funnel
+              </h3>
+            </div>
+            <div class="flex items-center gap-3 font-mono text-xs">
+              <span class="flex items-center gap-1.5 text-leak"><span class="w-2 h-2 rounded-full bg-leak" aria-hidden="true"></span>Fuga crítica</span>
+              <span class="flex items-center gap-1.5 text-warn"><span class="w-2 h-2 rounded-full bg-warn" aria-hidden="true"></span>Fricción media</span>
+              <span class="flex items-center gap-1.5 text-txtDim"><span class="w-2 h-2 rounded-full bg-txtDim" aria-hidden="true"></span>Trámite</span>
+            </div>
+          </div>
+
+          <div class="space-y-1.5 font-mono text-xs">
+            <div class="px-3 py-2 rounded-lg bg-leak/15 border border-leak/35 flex items-center justify-between">
+              <span class="text-txtMain font-semibold">01. Offer Page</span>
+              <span class="text-leak font-bold">Fuga crítica · Paso 1</span>
+            </div>
+            <div class="px-3 py-2 rounded-lg bg-leak/15 border border-leak/35 flex items-center justify-between">
+              <span class="text-txtMain font-semibold">02. Cuenta asociada</span>
+              <span class="text-leak font-bold">Fuga crítica · Paso 2</span>
+            </div>
+            <div class="px-3 py-1.5 rounded-lg bg-surface border border-white/10 flex items-center justify-between">
+              <span class="text-txtMuted">03. Servicio de inversión</span>
+              <span class="text-txtDim">Trámite técnico</span>
+            </div>
+            <div class="px-3 py-2 rounded-lg bg-leak/15 border border-leak/35 flex items-center justify-between">
+              <span class="text-txtMain font-semibold">04. Selección de fondo</span>
+              <span class="text-leak font-bold">Fuga alta · Paso 4</span>
+            </div>
+            <div class="px-3 py-2 rounded-lg bg-leak/15 border border-leak/35 flex items-center justify-between">
+              <span class="text-txtMain font-semibold">05. Importe de inversión</span>
+              <span class="text-leak font-bold">Fuga crítica · Paso 5</span>
+            </div>
+            <div class="px-3 py-1.5 rounded-lg bg-warn/10 border border-warn/25 flex items-center justify-between">
+              <span class="text-txtMain">06. Estado de cuenta</span>
+              <span class="text-warn font-semibold">Fricción media</span>
+            </div>
+            <div class="px-3 py-1.5 rounded-lg bg-warn/10 border border-warn/25 flex items-center justify-between">
+              <span class="text-txtMain">07. Términos y condiciones</span>
+              <span class="text-warn font-semibold">Fricción media</span>
+            </div>
+            <div class="px-3 py-1.5 rounded-lg bg-surface border border-white/10 flex items-center justify-between">
+              <span class="text-txtMuted">08. Resumen de operación</span>
+              <span class="text-txtDim">Trámite técnico</span>
+            </div>
+            <div class="px-3 py-1.5 rounded-lg bg-warn/10 border border-warn/25 flex items-center justify-between">
+              <span class="text-txtMain">09. OTP y Recibo</span>
+              <span class="text-warn font-semibold">Fricción de cierre</span>
+            </div>
+          </div>
+
+          <p class="p-3.5 rounded-xl bg-canvas/80 border border-white/10 font-mono text-xs text-txtMuted leading-relaxed">
+            La <strong class="text-leak">mayor concentración de abandono</strong> ocurría en los primeros 5 pasos, cuando el usuario aún no había decidido ni qué fondo ni cuánto invertir.
+          </p>
+        </div>
+      </div>
+
+      <!-- Bloque 1.3: Principio Rector -->
+      <div class="bento-card p-6 sm:p-8 rounded-2xl border-l-4 border-l-accent space-y-6">
+        <div class="space-y-1.5">
+          <span class="font-mono text-xs uppercase tracking-widest text-accentGlow font-semibold block">
+            PRINCIPIO RECTOR
+          </span>
+          <h3 class="text-xl sm:text-2xl font-bold">De trámite bancario a experiencia guiada</h3>
+          <p class="leading-relaxed text-sm text-txtMuted">
+            Reemplazamos el flujo rígido de requisitos por una guía paso a paso para que el usuario solo decida lo que realmente importa:
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2 border-t border-white/10">
+          <div class="space-y-1.5">
+            <span class="font-mono text-xs text-accentGlow font-semibold block">01 · Anticipación</span>
+            <div class="font-bold text-base text-txtMain">Claridad antes de compromiso</div>
+            <p class="text-sm text-txtMuted leading-relaxed">Mostrar beneficios, disponibilidad y reglas del servicio antes de pedir cuentas, firmas o definiciones legales.</p>
+          </div>
+          <div class="space-y-1.5">
+            <span class="font-mono text-xs text-accentGlow font-semibold block">02 · Traducción humana</span>
+            <div class="font-bold text-base text-txtMain">Decisiones por tiempo y meta</div>
+            <p class="text-sm text-txtMuted leading-relaxed">Sustituir jerga bursátil por preguntas cotidianas: <span class="text-txtMain font-semibold">¿cuándo usarás tu dinero?</span> y <span class="text-txtMain font-semibold">¿qué nombre tendrá tu plan?</span></p>
+          </div>
+          <div class="space-y-1.5">
+            <span class="font-mono text-xs text-accentGlow font-semibold block">03 · Control y confianza</span>
+            <div class="font-bold text-base text-txtMain">Transparencia en cada paso</div>
+            <p class="text-sm text-txtMuted leading-relaxed">Explicar en tiempo real el ajuste de títulos, los horarios operativos y el alcance del contrato único.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SECCIÓN 02 // ARQUITECTURA DE FLUJO (ARCHITECTURE DIFF PARALELO)
+    ====================================================================== -->
+    <section id="sec-02" aria-labelledby="bloque-2-title" class="scroll-mt-24 space-y-6">
+      <div class="space-y-2 max-w-4xl">
+        <span class="font-mono text-xs uppercase tracking-widest text-accentGlow font-semibold block">
+          02 // ARQUITECTURA DE FLUJO
+        </span>
+        <h2 id="bloque-2-title" class="text-2xl sm:text-3xl font-bold tracking-tight">
+          De 4 a 2 decisiones críticas (13 a 9 pantallas)
+        </h2>
+        <p class="leading-relaxed text-sm sm:text-base text-txtMuted">
+          El flujo original se desdoblaba en <strong class="text-txtMain">13 pantallas reales</strong> por alertas, bifurcaciones legales y confirmaciones redundantes. Reordenamos la secuencia para proteger la atención del usuario y eliminar decisiones innecesarias:
+        </p>
+      </div>
+
+      <!-- Diagrama Architecture Diff -->
+      <div class="bento-card rounded-2xl p-6 sm:p-8 space-y-6">
+        
+        <!-- Semáforo semántico integrado dentro del contenedor -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+          <span class="font-mono text-xs text-txtDim uppercase tracking-wider">Código de lectura del flujo</span>
+          <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+            <span class="px-2.5 py-1 rounded-lg bg-leak/15 text-leak border border-leak/30">× Eliminado</span>
+            <span class="px-2.5 py-1 rounded-lg bg-warn/15 text-warn border border-warn/30">! Fricción</span>
+            <span class="px-2.5 py-1 rounded-lg bg-accent/15 text-accentGlow border border-accent/35">↻ Mejorado</span>
+            <span class="px-2.5 py-1 rounded-lg bg-gain/15 text-gain border border-gain/30">+ Nuevo aporte</span>
+            <span class="px-2.5 py-1 rounded-lg bg-surface text-txtDim border border-white/15">Trámite</span>
+          </div>
+        </div>
+
+        <!-- BLOQUE SUPERIOR: ANTES (AS-IS) -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+            <span class="text-txtMain font-bold">ANTES (AS-IS) · 13 PANTALLAS EN EL FLUJO</span>
+            <span class="text-txtDim">4 decisiones críticas + 4 sub-flujos de fricción</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+            <!-- 01 Offer Page (Fricción) -->
+            <div class="p-3 rounded-xl bg-warn/10 border border-warn/40 flex flex-col justify-between">
+              <span class="font-mono text-xs text-warn font-bold">01 · 1 pantalla !</span>
+              <div class="font-bold text-sm text-txtMain my-1">Offer Page</div>
+              <span class="font-mono text-xs text-warn leading-normal">Fricción · Alerta temprana</span>
+            </div>
+            <!-- 02 Cuenta Cargo (Fricción) -->
+            <div class="p-3 rounded-xl bg-warn/10 border border-warn/40 flex flex-col justify-between">
+              <span class="font-mono text-xs text-warn font-bold">02 · 1 pantalla !</span>
+              <div class="font-bold text-sm text-txtMain my-1">Cuenta Cargo</div>
+              <span class="font-mono text-xs text-warn leading-normal">Fricción · Decisión 1 prematura</span>
+            </div>
+            <!-- 03 Tipo Perfil (Eliminado) -->
+            <div class="p-3 rounded-xl bg-leak/10 border border-leak/40 flex flex-col justify-between">
+              <span class="font-mono text-xs text-leak font-bold">03 · 2 pantallas ×</span>
+              <div class="font-bold text-sm text-txtMuted line-through my-1">Tipo de Perfil</div>
+              <span class="font-mono text-xs text-leak leading-normal">Eliminado · Jerga legal</span>
+            </div>
+            <!-- 04 Catálogo (Fricción) -->
+            <div class="p-3 rounded-xl bg-warn/10 border border-warn/40 flex flex-col justify-between">
+              <span class="font-mono text-xs text-warn font-bold">04 · 2 pantallas !</span>
+              <div class="font-bold text-sm text-txtMain my-1">Catálogo</div>
+              <span class="font-mono text-xs text-warn leading-normal">Fricción · Sin filtros</span>
+            </div>
+            <!-- 05 Importe (Fricción) -->
+            <div class="p-3 rounded-xl bg-warn/10 border border-warn/40 flex flex-col justify-between">
+              <span class="font-mono text-xs text-warn font-bold">05 · 2 pantallas !</span>
+              <div class="font-bold text-sm text-txtMain my-1">Importe</div>
+              <span class="font-mono text-xs text-warn leading-normal">Fricción · Doble paso</span>
+            </div>
+            <!-- 06 Edo. Cuenta (Eliminado) -->
+            <div class="p-3 rounded-xl bg-leak/10 border border-leak/40 flex flex-col justify-between">
+              <span class="font-mono text-xs text-leak font-bold">06 · 1 pantalla ×</span>
+              <div class="font-bold text-sm text-txtMuted line-through my-1">Edo. Cuenta</div>
+              <span class="font-mono text-xs text-leak leading-normal">Eliminado · Redundante</span>
+            </div>
+            <!-- 07 T&C (Fricción) -->
+            <div class="p-3 rounded-xl bg-warn/10 border border-warn/40 flex flex-col justify-between">
+              <span class="font-mono text-xs text-warn font-bold">07 · 1 pantalla !</span>
+              <div class="font-bold text-sm text-txtMain my-1">T&C (4 checks)</div>
+              <span class="font-mono text-xs text-warn leading-normal">Fricción · 4 PDFs sueltos</span>
+            </div>
+            <!-- 08 Resumen (Trámite) -->
+            <div class="p-3 rounded-xl bg-surface border border-white/15 flex flex-col justify-between">
+              <span class="font-mono text-xs text-txtDim">08 · 1 pantalla</span>
+              <div class="font-bold text-sm text-txtMuted my-1">Resumen</div>
+              <span class="font-mono text-xs text-txtDim leading-normal">Trámite de revisión</span>
+            </div>
+            <!-- 09 OTP + Recibo (Trámite) -->
+            <div class="p-3 rounded-xl bg-surface border border-white/15 flex flex-col justify-between">
+              <span class="font-mono text-xs text-txtDim">09 · 2 pantallas</span>
+              <div class="font-bold text-sm text-txtMuted my-1">OTP + Recibo</div>
+              <span class="font-mono text-xs text-txtDim leading-normal">Trámite de cierre</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- BLOQUE INFERIOR: DESPUÉS (TO-BE) -->
+        <div class="space-y-3 pt-4 border-t border-white/10">
+          <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+            <span class="text-gain font-bold">DESPUÉS (TO-BE) · 9 PANTALLAS OPTIMIZADAS</span>
+            <span class="text-gain font-semibold">Solo 2 decisiones críticas (-50 %)</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <!-- 01 Onboarding + Offer Page (Mejorado) -->
+            <div class="p-3.5 rounded-xl bg-accent/10 border border-accent/40 flex flex-col justify-between">
+              <div class="flex justify-between font-mono text-xs text-accentGlow font-bold">
+                <span>01 · MEJORADO ↻</span>
+                <span>2 pantallas</span>
+              </div>
+              <div class="font-bold text-sm text-txtMain my-1.5">Onboarding + Offer Page</div>
+              <p class="font-mono text-xs text-txtMuted leading-normal">Educación en 3 historias y oferta clara desde $50.</p>
+            </div>
+            <!-- 02 Catálogo + Conocer Fondo (Mejorado) -->
+            <div class="p-3.5 rounded-xl bg-accent/10 border border-accent/40 flex flex-col justify-between">
+              <div class="flex justify-between font-mono text-xs text-accentGlow font-bold">
+                <span>02 · MEJORADO ↻</span>
+                <span>2 pantallas</span>
+              </div>
+              <div class="font-bold text-sm text-txtMain my-1.5">Catálogo + Conocer Fondo</div>
+              <p class="font-mono text-xs text-accentGlow font-semibold leading-normal">Decisión 1: Filtrado por plazo y ordenamiento por riesgo o liquidez.</p>
+            </div>
+            <!-- 03 Simulador + Cuenta Auto (Mejorado) -->
+            <div class="p-3.5 rounded-xl bg-accent/10 border border-accent/40 flex flex-col justify-between">
+              <div class="flex justify-between font-mono text-xs text-accentGlow font-bold">
+                <span>03 · MEJORADO ↻</span>
+                <span>1 pantalla</span>
+              </div>
+              <div class="font-bold text-sm text-txtMain my-1.5">Simulador + Cuenta Auto</div>
+              <p class="font-mono text-xs text-accentGlow font-semibold leading-normal">Decisión 2: Simula tu monto con cuenta preseleccionada.</p>
+            </div>
+            <!-- 04 Nombre Inversión (Nuevo aporte) -->
+            <div class="p-3.5 rounded-xl bg-gain/10 border border-gain/40 flex flex-col justify-between">
+              <div class="flex justify-between font-mono text-xs text-gain font-bold">
+                <span>04 · NUEVO APORTE +</span>
+                <span>1 pantalla</span>
+              </div>
+              <div class="font-bold text-sm text-txtMain my-1.5">Nombre Inversión (Opcional)</div>
+              <p class="font-mono text-xs text-txtMuted leading-normal">Personaliza tu inversión con un alias en el Home.</p>
+            </div>
+            <!-- 05 T&C Supercheck (Mejorado) -->
+            <div class="p-3.5 rounded-xl bg-accent/10 border border-accent/40 flex flex-col justify-between">
+              <div class="flex justify-between font-mono text-xs text-accentGlow font-bold">
+                <span>05 · MEJORADO ↻</span>
+                <span>1 pantalla</span>
+              </div>
+              <div class="font-bold text-sm text-txtMain my-1.5">T&C Supercheck</div>
+              <p class="font-mono text-xs text-txtMuted leading-normal">Acepta contratos y beneficiarios en un solo clic.</p>
+            </div>
+            <!-- 06 Resumen + OTP + Recibo (Trámite) -->
+            <div class="p-3.5 rounded-xl bg-surface border border-white/15 flex flex-col justify-between">
+              <div class="flex justify-between font-mono text-xs text-txtDim font-bold">
+                <span>06 · TRÁMITE</span>
+                <span>2 pantallas</span>
+              </div>
+              <div class="font-bold text-sm text-txtMain my-1.5">Resumen + OTP + Recibo</div>
+              <p class="font-mono text-xs text-txtMuted leading-normal">Valida tu operación y recibe el comprobante de compra.</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SECCIÓN 03 // NEGOCIACIÓN Y ESTRATEGIA
+    ====================================================================== -->
+    <section id="sec-03" aria-labelledby="bloque-3-title" class="scroll-mt-24 space-y-6">
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div class="space-y-1.5">
+          <span class="font-mono text-xs uppercase tracking-widest text-accentGlow font-semibold block">
+            03 // NEGOCIACIÓN Y ESTRATEGIA
+          </span>
+          <h2 id="bloque-3-title" class="text-2xl sm:text-3xl font-bold tracking-tight">
+            Decisiones Clave y Negociación Multidisciplinaria
+          </h2>
+        </div>
+
+        <!-- Selector Superior Único con ARIA Tablist -->
+        <div class="flex flex-col sm:items-end gap-2">
+          <div class="inline-flex items-center gap-2 font-mono text-xs text-accentGlow">
+            <span class="relative w-2 h-2 rounded-full bg-accentGlow affordance-dot" aria-hidden="true"></span>
+            <span>Selecciona cada decisión para revisar la negociación</span>
+          </div>
+          <div role="tablist" aria-label="Decisiones clave y negociación multidisciplinaria" class="grid grid-cols-2 sm:flex sm:flex-nowrap p-1 rounded-xl bg-surface border border-white/10 gap-1 w-full sm:w-auto">
+            <button role="tab" aria-selected="true" aria-controls="trade-panel" onclick="setTradeSlide(0)" id="trade-tab-0" class="px-3 py-1.5 rounded-lg font-mono text-xs font-semibold bg-accent text-white transition-all whitespace-nowrap">
+              01 · Multicompra
+            </button>
+            <button role="tab" aria-selected="false" aria-controls="trade-panel" onclick="setTradeSlide(1)" id="trade-tab-1" class="px-3 py-1.5 rounded-lg font-mono text-xs font-semibold text-txtMuted hover:text-white transition-all whitespace-nowrap">
+              02 · Taxonomía
+            </button>
+            <button role="tab" aria-selected="false" aria-controls="trade-panel" onclick="setTradeSlide(2)" id="trade-tab-2" class="px-3 py-1.5 rounded-lg font-mono text-xs font-semibold text-txtMuted hover:text-white transition-all whitespace-nowrap">
+              03 · Alias
+            </button>
+            <button role="tab" aria-selected="false" aria-controls="trade-panel" onclick="setTradeSlide(3)" id="trade-tab-3" class="px-3 py-1.5 rounded-lg font-mono text-xs font-semibold text-txtMuted hover:text-white transition-all whitespace-nowrap">
+              04 · Supercheck
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contenedor del Slide Activo -->
+      <div id="trade-panel" role="tabpanel" aria-labelledby="trade-tab-0" class="bento-card rounded-2xl p-6 sm:p-8">
+        <div id="trade-slide-content" class="state-enter">
+          <!-- Inyectado por JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SECCIÓN 04 // LA SOLUCIÓN FINAL: RECORRIDO PANTALLA POR PANTALLA
+    ====================================================================== -->
+    <section id="sec-04" aria-labelledby="bloque-4-title" class="scroll-mt-24 space-y-8">
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div class="space-y-1.5">
+          <span class="font-mono text-xs uppercase tracking-widest text-gain font-semibold block">
+            04 // LA SOLUCIÓN FINAL
+          </span>
+          <h2 id="bloque-4-title" class="text-2xl sm:text-3xl font-bold tracking-tight">
+            Recorrido Pantalla por Pantalla
+          </h2>
+        </div>
+
+        <div class="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-accent/15 border border-accent/35 font-mono text-xs text-accentGlow">
+          <span class="relative w-2 h-2 rounded-full bg-accentGlow affordance-dot" aria-hidden="true"></span>
+          <span>Explora los pasos e interactúa en vivo con el prototipo</span>
+        </div>
+      </div>
+
+      <div class="bento-card rounded-3xl p-5 sm:p-8 lg:p-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+          
+          <!-- COLUMNA IZQUIERDA: ESTACIONES 00 A 04 -->
+          <div class="lg:col-span-6 space-y-3" role="group" aria-label="Pasos del recorrido interactivo">
+            
+            <!-- Estación 00 -->
+            <button onclick="selectStation(0)" id="station-btn-0" aria-current="step" class="w-full text-left p-4 rounded-2xl border border-accent bg-surfaceLight transition-all flex items-start gap-3.5">
+              <span class="w-8 h-8 rounded-xl bg-accent text-white font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">00</span>
+              <div class="flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="font-bold text-base text-txtMain">Onboarding (3 historias) & Offer Page</h3>
+                  <span class="font-mono text-xs px-2 py-0.5 rounded bg-accent/20 text-accentGlow font-semibold">Activo</span>
+                </div>
+                <p class="leading-relaxed text-sm text-txtMuted mt-1">Educación progresiva por metas y liquidez + pantalla de beneficios desde <strong class="font-mono text-txtMain">$50.00</strong> con CTA <span class="text-txtMain font-semibold">"¡Vamos a invertir!"</span>.</p>
+              </div>
+            </button>
+
+            <!-- Estación 01 -->
+            <button onclick="selectStation(1)" id="station-btn-1" class="w-full text-left p-4 rounded-2xl border border-white/10 hover:border-white/25 bg-surface/60 transition-all flex items-start gap-3.5">
+              <span class="w-8 h-8 rounded-xl bg-surfaceLight text-txtMuted font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">01</span>
+              <div class="flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="font-bold text-base text-txtMain">Fondos de inversión (1 de 4) & "Conocer fondo"</h3>
+                  <span class="font-mono text-xs text-txtDim">Explorar →</span>
+                </div>
+                <p class="leading-relaxed text-sm text-txtMuted mt-1"><strong class="text-txtMain">Decisión 1:</strong> Filtros por plazo, ordenamiento por riesgo/liquidez y ficha detallada con historial mensual/anual y documentos.</p>
+              </div>
+            </button>
+
+            <!-- Estación 02 -->
+            <button onclick="selectStation(2)" id="station-btn-2" class="w-full text-left p-4 rounded-2xl border border-white/10 hover:border-white/25 bg-surface/60 transition-all flex items-start gap-3.5">
+              <span class="w-8 h-8 rounded-xl bg-surfaceLight text-txtMuted font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">02</span>
+              <div class="flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="font-bold text-base text-txtMain">Monto de inversión (2 de 4) · Simulador</h3>
+                  <span class="font-mono text-xs text-txtDim">Explorar →</span>
+                </div>
+                <p class="leading-relaxed text-sm text-txtMuted mt-1"><strong class="text-txtMain">Decisión 2:</strong> Cálculo pedagógico en tiempo real con desglose de títulos, saldo sobrante en cuenta y aviso de ventana fuera de horario.</p>
+              </div>
+            </button>
+
+            <!-- Estación 03 -->
+            <button onclick="selectStation(3)" id="station-btn-3" class="w-full text-left p-4 rounded-2xl border border-white/10 hover:border-white/25 bg-surface/60 transition-all flex items-start gap-3.5">
+              <span class="w-8 h-8 rounded-xl bg-surfaceLight text-txtMuted font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">03</span>
+              <div class="flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="font-bold text-base text-txtMain">Nombre de la inversión (3 de 4) · Alias opcional</h3>
+                  <span class="font-mono text-xs text-txtDim">Explorar →</span>
+                </div>
+                <p class="leading-relaxed text-sm text-txtMuted mt-1">Paso dedicado para bautizar tu inversión con un nombre personal (ej. <span class="text-txtMain font-semibold">"Para emergencia"</span>) que reemplaza la clave técnica en la pantalla principal.</p>
+              </div>
+            </button>
+
+            <!-- Estación 04 -->
+            <button onclick="selectStation(4)" id="station-btn-4" class="w-full text-left p-4 rounded-2xl border border-white/10 hover:border-white/25 bg-surface/60 transition-all flex items-start gap-3.5">
+              <span class="w-8 h-8 rounded-xl bg-surfaceLight text-txtMuted font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">04</span>
+              <div class="flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="font-bold text-base text-txtMain">T&C Supercheck (4 de 4), Resumen y Recibo</h3>
+                  <span class="font-mono text-xs text-txtDim">Explorar →</span>
+                </div>
+                <p class="leading-relaxed text-sm text-txtMuted mt-1">Acordeones de documentos legales, casilla maestra <span class="text-txtMain font-semibold">Seleccionar todos</span>, validación final y comprobante de compra exitosa.</p>
+              </div>
+            </button>
+          </div>
+
+          <!-- COLUMNA DERECHA: DISPOSITIVO + CONTROLES DE SIMULACIÓN EXTERNOS -->
+          <div class="lg:col-span-6 flex flex-col items-center">
+            <div class="w-full max-w-[365px] device-shell rounded-[38px] overflow-hidden text-slate-900">
+              
+              <!-- Barra de estado iOS -->
+              <div id="device-statusbar" class="flex items-center justify-between px-6 pt-3 pb-2 text-[11px] font-semibold transition-colors bg-bankNavy text-white">
+                <span>9:41</span>
+                <span class="font-mono text-[11px] opacity-90 tracking-wider">PROTOTIPO INTERACTIVO</span>
+                <span>5G · 100%</span>
+              </div>
+
+              <!-- Lienzo interactivo de pantalla móvil -->
+              <div id="hifi-screen" class="min-h-[520px] flex flex-col justify-between state-enter">
+                <!-- Renderizado por JS -->
+              </div>
+
+            </div>
+
+            <!-- Controles externos de simulación -->
+            <div id="external-sim-controls" class="w-full max-w-[365px] mt-3">
+              <!-- Inyectado dinámicamente en Estación 02 y 03 -->
+            </div>
+
+            <p class="font-mono text-xs text-txtDim mt-3 text-center">
+              Prototipo interactivo basado en el flujo productivo entregado
+            </p>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SECCIÓN 05 // RESULTADO E IMPACTO
+    ====================================================================== -->
+    <section id="sec-05" aria-labelledby="bloque-5-title" class="scroll-mt-24 space-y-8">
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div class="space-y-1.5">
+          <span class="font-mono text-xs uppercase tracking-widest text-gain font-semibold block">
+            05 // RESULTADO E IMPACTO
+          </span>
+          <h2 id="bloque-5-title" class="text-2xl sm:text-3xl font-bold tracking-tight">
+            Resultados Comprobados y Alineación Cross-Geografía
+          </h2>
+        </div>
+
+        <!-- Selector Superior Único con ARIA Tablist -->
+        <div class="flex flex-col sm:items-end gap-2">
+          <div class="inline-flex items-center gap-2 font-mono text-xs text-gain">
+            <span class="relative w-2 h-2 rounded-full bg-gain affordance-dot" aria-hidden="true"></span>
+            <span>Alterna entre validación local y auditoría global</span>
+          </div>
+          <div role="tablist" aria-label="Resultados e impacto" class="inline-flex p-1 rounded-xl bg-surface border border-white/10">
+            <button role="tab" aria-selected="true" aria-controls="result-panel" onclick="setResultSlide(0)" id="res-tab-0" class="px-3.5 py-1.5 rounded-lg font-mono text-xs font-semibold bg-gain text-canvas transition-all">
+              01 · Validación & MVP
+            </button>
+            <button role="tab" aria-selected="false" aria-controls="result-panel" onclick="setResultSlide(1)" id="res-tab-1" class="px-3.5 py-1.5 rounded-lg font-mono text-xs font-semibold text-txtMuted hover:text-white transition-all">
+              02 · Auditoría Global
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Slide de Resultados & Cross-Geografía -->
+      <div id="result-panel" role="tabpanel" aria-labelledby="res-tab-0" class="bento-card rounded-2xl p-6 sm:p-8">
+        <div id="result-slide-content" class="state-enter">
+          <!-- Inyectado por JS -->
+        </div>
+      </div>
+
+      <!-- KPIs Instrumentados para Producción -->
+      <div class="bento-card p-6 sm:p-8 rounded-2xl space-y-5">
+        <div>
+          <span class="font-mono text-xs uppercase tracking-widest text-gain font-semibold block mb-1.5">
+            MEDICIÓN EN DESPLIEGUE
+          </span>
+          <h3 class="text-xl sm:text-2xl font-bold">KPIs Instrumentados para Producción</h3>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div class="p-4 rounded-xl bg-surface border border-white/10">
+            <span class="font-mono text-xs text-accentGlow font-semibold uppercase">North Star</span>
+            <div class="font-bold text-sm text-txtMain mt-0.5">Conversión E2E</div>
+            <p class="leading-relaxed text-sm text-txtMuted mt-1.5">Delta de finalización vs. baseline histórico previo al rediseño.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-surface border border-white/10">
+            <span class="font-mono text-xs text-accentGlow font-semibold uppercase">Discovery</span>
+            <div class="font-bold text-sm text-txtMain mt-0.5">Uso de Filtros</div>
+            <p class="leading-relaxed text-sm text-txtMuted mt-1.5">% de sesiones que filtran por plazo/liquidez y compran.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-surface border border-white/10">
+            <span class="font-mono text-xs text-warn font-semibold uppercase">Funnel Health</span>
+            <div class="font-bold text-sm text-txtMain mt-0.5">Drop-off en Monto</div>
+            <p class="leading-relaxed text-sm text-txtMuted mt-1.5">Reducción de abandono en el paso de captura de importe.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-surface border border-white/10">
+            <span class="font-mono text-xs text-gain font-semibold uppercase">Retention</span>
+            <div class="font-bold text-sm text-txtMain mt-0.5">Adopción de Alias</div>
+            <p class="leading-relaxed text-sm text-txtMuted mt-1.5">% de contratos nombrados y recompra recurrente.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aprendizajes Clave (Franja compacta de cierre con fondo de color y jerarquía de título) -->
+      <div class="p-6 sm:p-8 rounded-2xl space-y-5 bg-gradient-to-br from-gain/15 via-surface to-accent/10 border border-gain/35 border-l-4 border-l-gain shadow-lg">
+        <div>
+          <h3 class="text-xl sm:text-2xl font-bold tracking-tight text-txtMain">
+            Aprendizajes clave
+          </h3>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 pt-4 border-t border-gain/20">
+          <div class="space-y-1.5">
+            <span class="font-mono text-xs text-gain font-semibold block">01 · Regulación como palanca</span>
+            <p class="leading-relaxed text-sm text-txtMain/90">El freno legal a las categorías emocionales nos llevó a validar en <strong class="text-txtMain">Card Sorting</strong> que los usuarios comparan mejor por variables objetivas: <strong class="text-txtMain">riesgo y liquidez</strong>.</p>
+          </div>
+          <div class="space-y-1.5">
+            <span class="font-mono text-xs text-gain font-semibold block">02 · Priorizar el 93 % sobre el borde</span>
+            <p class="leading-relaxed text-sm text-txtMain/90">Frenar la multicompra protegió la salida a producción en tiempo y evitó sumar complejidad innecesaria al funnel principal.</p>
+          </div>
+          <div class="space-y-1.5">
+            <span class="font-mono text-xs text-gain font-semibold block">03 · Influencia basada en evidencia</span>
+            <p class="leading-relaxed text-sm text-txtMain/90">Traducir hallazgos de investigación y datos internos al lenguaje de riesgo de cada área permitió alinear a <strong class="text-txtMain">Negocio, Legal y Tecnología</strong> sin depender de autoridad formal.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navegación de continuidad entre casos -->
+      <footer class="pt-6 border-t border-white/10 space-y-6">
+        <div class="bento-card rounded-3xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 border-accent/25">
+          <div class="space-y-1.5 max-w-xl">
+            <span class="font-mono text-xs text-accentGlow font-semibold uppercase tracking-wider block">CONTINUAR RECORRIDO</span>
+            <h3 class="text-xl sm:text-2xl font-bold text-txtMain">Siguiente: Pago de impuestos aduanales</h3>
+            <p class="text-sm text-txtMuted">
+              Cómo habilitamos un nuevo servicio urgente en 4 pasos sin tocar una API compartida ni comprometer la entrega.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <a href="caso_02_pago_de_impuestos_aduanales.html" class="px-4 py-2.5 rounded-xl bg-accent hover:bg-blue-500 text-white font-semibold text-xs sm:text-sm transition-colors">
+              Ver Caso 02 →
+            </a>
+            <a href="index.html" class="px-4 py-2.5 rounded-xl bg-surfaceLight hover:bg-white/10 text-txtMain border border-white/15 font-mono text-xs font-semibold transition-colors">
+              ← Inicio
+            </a>
+            <a href="CV_Urick_Hernandez.pdf" download class="px-4 py-2.5 rounded-xl bg-surface hover:bg-white/10 text-txtMuted hover:text-txtMain border border-white/10 font-mono text-xs font-semibold transition-colors">
+              CV ↓
+            </a>
+          </div>
+        </div>
+
+        <p class="font-mono text-xs text-txtDim leading-relaxed">
+          Nota de confidencialidad: Por respeto a políticas internas, los volúmenes absolutos, capturas productivas privadas y nomenclaturas internas han sido abstraídos en deltas relativos y prototipos interactivos con datos ilustrativos.
+        </p>
+      </footer>
+    </section>
+
+  </main>
+
+  <!-- =========================================================================
+       JAVASCRIPT: 4 DECISIONES CLAVE, RESULTADOS Y PROTOTIPO SINCRONIZADO
+  ========================================================================== -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. SLIDES DE DECISIONES CLAVE Y NEGOCIACIÓN
+    // -------------------------------------------------------------------------
+    let currentTradeSlide = 0;
+
+    const tradeSlides = [
+      {
+        tag: "DECISIÓN 01 · DATOS VS. INTUICIÓN DE NEGOCIO",
+        title: "Freno a la 'Multicompra' de portafolios",
+        accent: "warn",
+        dilema: "Negocio planteó habilitar un carrito de compra múltiple (adquirir varios fondos simultáneamente en un mismo funnel) para incentivar la diversificación desde el día uno.",
+        evidencia: "Los datos internos demostraron que 93 % de los clientes opera un solo fondo por contrato. Además, el antecedente de flujos multiproducto previos evidenció serias complicaciones de desarrollo que alargaron los tiempos sin lograr salir a producción.",
+        decision: "Propuse mantener el MVP con compra enfocada fondo por fondo (1:1). Alineamos el flujo al modelo mental real del usuario, evitamos sumar una decisión compleja en el funnel y aseguramos la salida a producción en tiempo.",
+        visual: `
+          <div class="p-5 rounded-2xl bg-canvas border border-white/10 space-y-4">
+            <div class="font-mono text-xs text-txtMuted uppercase tracking-wider">
+              <span>ESQUEMA DE DECISIÓN</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-leak/10 border border-leak/30 opacity-90">
+              <div class="flex items-center justify-between font-mono text-xs text-leak font-semibold mb-1.5">
+                <span>× Propuesta Inicial: Multicompra</span>
+                <span>Alta complejidad dev</span>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 text-center font-mono text-xs text-txtMuted">
+                <div class="p-1.5 rounded bg-surface">Fondo A +</div>
+                <div class="p-1.5 rounded bg-surface">Fondo B +</div>
+                <div class="p-1.5 rounded bg-surface">3x Contratos</div>
+              </div>
+            </div>
+            <div class="text-center font-mono text-xs text-gain">↓ Evidencia: 93 % opera 1 fondo por contrato</div>
+            <div class="p-4 rounded-xl bg-gain/10 border border-gain/40">
+              <div class="flex items-center justify-between font-mono text-xs text-gain font-semibold mb-2">
+                <span>✓ Solución MVP: Compra Enfocada 1:1</span>
+                <span>93 % Modelo mental</span>
+              </div>
+              <div class="p-2.5 rounded-lg bg-surface flex items-center justify-between font-mono text-xs">
+                <span class="text-txtMain font-semibold">1 Meta → 1 Fondo</span>
+                <span class="px-2 py-0.5 rounded bg-gain/20 text-gain text-xs">Viabilidad técnica</span>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        tag: "DECISIÓN 02 · CORE DE DISEÑO: CATEGORIZACIÓN Y FILTRADO",
+        title: "Evolución de la taxonomía del catálogo (+60 fondos)",
+        accent: "accent",
+        dilema: "Para evitar tecnicismos bursátiles, planteamos agrupar los +60 fondos en categorías por propósito emocional (Proteger, Crecer, Avanzar, Diversificar, Impactar). Cumplimiento y Legal frenaron esta clasificación porque podía interpretarse como 'recomendación financiera'.",
+        evidencia: "Ejecutamos un Test A/B donde 8 de cada 10 usuarios prefirieron la vista comparativa directa sobre el explorador guiado, y un Card Sorting reveló que las personas ordenan por conceptos comparables (riesgo y liquidez) y no por horarios operativos.",
+        decision: "Rediseñamos el sistema de filtrado y categorización como pieza core del producto: filtros objetivos por horizonte temporal (Corto plazo, Largo plazo, Todos) y ordenamiento conceptual por Riesgo y Liquidez, escalable sin sesgos regulatorios.",
+        visual: `
+          <div class="p-5 rounded-2xl bg-canvas border border-white/10 space-y-3.5">
+            <div class="font-mono text-xs text-txtMuted uppercase tracking-wider">
+              <span>DINÁMICAS DE VALIDACIÓN (TEST A/B + CARD SORTING)</span>
+            </div>
+
+            <div class="p-3 rounded-xl bg-surface border border-white/10 space-y-2">
+              <div class="flex items-center justify-between font-mono text-xs">
+                <span class="text-accentGlow font-bold">01 · TEST A/B DE EXPLORACIÓN</span>
+                <span class="text-gain font-semibold">8/10 Prefieren Vista A</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2 font-mono text-xs">
+                <div class="p-2 rounded-lg bg-gain/15 border border-gain/40 text-txtMain">
+                  <span class="text-gain font-bold block">✓ Versión A (Lista)</span>
+                  <span class="text-xs text-txtMuted">Comparar todos rápido</span>
+                </div>
+                <div class="p-2 rounded-lg bg-canvas/70 border border-white/10 text-txtDim">
+                  <span class="block font-semibold">Versión B (Cards)</span>
+                  <span class="text-xs">2/10 · Solo exploratoria</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-xl bg-surface border border-white/10 space-y-2">
+              <div class="flex items-center justify-between font-mono text-xs">
+                <span class="text-accentGlow font-bold">02 · CARD SORTING DE ORDENAMIENTO</span>
+                <span class="text-txtDim">Cuadrantes de uso</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2 font-mono text-xs">
+                <div class="p-2 rounded-lg bg-accent/15 border border-accent/35 space-y-1">
+                  <span class="text-accentGlow font-bold block">✓ "La entiendo y usaría"</span>
+                  <div class="px-1.5 py-0.5 rounded bg-surface text-txtMain">Mayor a menor liquidez</div>
+                  <div class="px-1.5 py-0.5 rounded bg-surface text-txtMain">Menor a mayor riesgo</div>
+                </div>
+                <div class="p-2 rounded-lg bg-leak/10 border border-leak/25 space-y-1">
+                  <span class="text-leak font-bold block">× "Me confunde / No uso"</span>
+                  <div class="px-1.5 py-0.5 rounded bg-canvas/60 text-txtDim line-through">Mismo día a 72 horas</div>
+                  <div class="px-1.5 py-0.5 rounded bg-canvas/60 text-txtDim line-through">Retiro rápido / post.</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-2.5 rounded-xl bg-gain/10 border border-gain/35 flex flex-wrap items-center justify-between gap-1.5 font-mono text-xs">
+              <span class="text-gain font-bold">✓ Filtros finales:</span>
+              <div class="flex flex-wrap gap-1">
+                <span class="px-2 py-0.5 rounded bg-accent text-white">Corto plazo</span>
+                <span class="px-2 py-0.5 rounded bg-surface text-txtMain">Largo plazo</span>
+                <span class="px-2 py-0.5 rounded bg-surface text-gain">↕ Liquidez/Riesgo</span>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        tag: "DECISIÓN 03 · EXPERIENCIA POST-VENTA Y ECONOMÍA CONDUCTUAL",
+        title: "Personalización del contrato mediante Alias (Efecto IKEA)",
+        accent: "gain",
+        dilema: "Al eliminar la agrupación emocional del catálogo por normativa, corríamos el riesgo de que la inversión siguiera percibiéndose fría y distante, identificada únicamente por una clave alfanumérica técnica (ej. FND-000) en la pantalla principal.",
+        evidencia: "En las sesiones de validación, asignar un nombre propio al contrato detonó un momento emocional positivo: los usuarios asociaron el fondo con una meta tangible ('Para emergencia', 'Viaje', 'Casa') y reportaron mayor intención de hacer aportaciones recurrentes.",
+        decision: "Integramos el paso opcional 'Nombre de la inversión' (Paso 3 de 4) para que el usuario apropie su contrato sin agregar fricción obligatoria, transformando un código bancario en un objetivo personal.",
+        visual: `
+          <div class="p-5 rounded-2xl bg-canvas border border-white/10 space-y-3.5">
+            <div class="font-mono text-xs text-txtMuted uppercase tracking-wider">
+              <span>TRANSFORMACIÓN EN DASHBOARD PRINCIPAL</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-surface border border-white/10 space-y-1">
+              <span class="font-mono text-xs text-txtDim block">Antes · Identificador técnico frío</span>
+              <div class="flex items-center justify-between font-mono text-sm">
+                <span class="text-txtMuted line-through">FND-000</span>
+                <span class="text-txtDim">$300.00</span>
+              </div>
+            </div>
+            <div class="text-center font-mono text-xs text-gain">↓ Efecto IKEA + Goal Priming</div>
+            <div class="p-4 rounded-xl bg-gain/10 border border-gain/40 space-y-1">
+              <span class="font-mono text-xs text-gain font-semibold block">✓ Ahora · Meta personal tangible</span>
+              <div class="flex items-center justify-between font-mono text-sm">
+                <span class="text-txtMain font-bold">"Para emergencia"</span>
+                <span class="text-gain font-bold">$300.00</span>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        tag: "DECISIÓN 04 · CUMPLIMIENTO NORMATIVO VS. FRICCIÓN DE CIERRE",
+        title: "Contratos ágiles y Supercheck legal en T&C",
+        accent: "accent",
+        dilema: "La apertura del contrato único de ejecución exigía recabar 4 consentimientos regulatorios y poner a disposición múltiples documentos legales (Contrato, DICI, Prospecto y Guía), generando una pantalla saturada y alto abandono en el cierre.",
+        evidencia: "Las pruebas de usabilidad revelaron que los usuarios buscaban síntesis y formalidad sin ser abrumados por PDFs extensos ni obligados a marcar múltiples casillas dispersas.",
+        decision: "Negociamos con Legal un Supercheck ('Seleccionar todos') vinculado visualmente a los 4 consentimientos obligatorios, colapsando los documentos legales en acordeones consultables bajo demanda.",
+        visual: `
+          <div class="p-5 rounded-2xl bg-canvas border border-white/10 space-y-3.5">
+            <div class="font-mono text-xs text-txtMuted uppercase tracking-wider">
+              <span>SELECCIÓN MAESTRA LEGAL (1 CLIC)</span>
+            </div>
+            <div class="p-4 rounded-xl bg-accent/15 border border-accent/40 space-y-2.5">
+              <div class="flex items-center gap-2 font-mono text-xs text-accentGlow font-bold">
+                <span>☑ Seleccionar todos (Supercheck)</span>
+              </div>
+              <div class="pl-3 border-l-2 border-accent/40 space-y-1.5 font-mono text-xs text-txtMain">
+                <div>✓ Contrato de servicios múltiples</div>
+                <div>✓ DICI y Prospecto de inversión</div>
+                <div>✓ Guía de servicios de inversión</div>
+                <div>✓ Designación de beneficiarios</div>
+              </div>
+            </div>
+          </div>
+        `
+      }
+    ];
+
+    function setTradeSlide(idx) {
+      currentTradeSlide = idx;
+      const panel = document.getElementById('trade-panel');
+      if (panel) panel.setAttribute('aria-labelledby', `trade-tab-${idx}`);
+
+      for (let i = 0; i < 4; i++) {
+        const tab = document.getElementById(`trade-tab-${i}`);
+        const isActive = i === idx;
+        tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        tab.className = isActive
+          ? "px-3 py-1.5 rounded-lg font-mono text-xs font-semibold bg-accent text-white transition-all whitespace-nowrap"
+          : "px-3 py-1.5 rounded-lg font-mono text-xs font-semibold text-txtMuted hover:text-white transition-all whitespace-nowrap";
+      }
+
+      const s = tradeSlides[idx];
+      const container = document.getElementById('trade-slide-content');
+      container.classList.remove('state-enter');
+      void container.offsetWidth;
+      container.classList.add('state-enter');
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-7 space-y-4">
+            <span class="font-mono text-xs font-semibold text-${s.accent === 'accent' ? 'accentGlow' : s.accent} block">${s.tag}</span>
+            <h3 class="text-xl sm:text-2xl font-bold text-txtMain">${s.title}</h3>
+            <div class="space-y-2.5 text-sm text-txtMuted leading-relaxed">
+              <p><strong class="text-txtMain">El dilema:</strong> ${s.dilema}</p>
+              <p><strong class="text-txtMain">La evidencia:</strong> ${s.evidencia}</p>
+              <p class="p-3.5 rounded-xl bg-surface border-l-2 border-l-gain text-txtMain">
+                <strong class="text-gain">Decisión tomada:</strong> ${s.decision}
+              </p>
+            </div>
+          </div>
+          <div class="lg:col-span-5">
+            ${s.visual}
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. SLIDES DE RESULTADOS & CROSS-GEOGRAFÍA (SECCIÓN 05)
+    // -------------------------------------------------------------------------
+    let currentResultSlide = 0;
+
+    const resultSlides = [
+      {
+        html: `
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div class="lg:col-span-7 space-y-4">
+              <span class="font-mono text-xs text-gain font-semibold block">VALIDACIÓN LOCAL Y ENTREGA EN PRODUCCIÓN</span>
+              <h3 class="text-xl sm:text-2xl font-bold text-txtMain">Claridad comprobada antes de salir a producción</h3>
+              <ul class="space-y-2.5 text-sm text-txtMuted leading-relaxed">
+                <li class="flex items-start gap-2.5">
+                  <span class="text-gain font-bold" aria-hidden="true">✓</span>
+                  <span><strong class="text-txtMain">Reducción de carga cognitiva:</strong> Disminución de <strong class="font-mono text-gain">-50 %</strong> en decisiones críticas (<span class="font-mono text-txtMain">4 → 2</span>) y <strong class="font-mono text-gain">-30.8 %</strong> en pantallas totales (<span class="font-mono text-txtMain">13 → 9</span>).</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <span class="text-gain font-bold" aria-hidden="true">✓</span>
+                  <span><strong class="text-txtMain">Validación con usuarios (<span class="font-mono">n=16</span>):</strong> Puntuación <strong class="font-mono text-accentGlow">SUS de 80.3</strong>, confirmando alta comprensión, menor carga visual y sensación de control tanto en inversionistas primerizos como recurrentes.</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <span class="text-gain font-bold" aria-hidden="true">✓</span>
+                  <span><strong class="text-txtMain">Entrega íntegra:</strong> El <strong class="font-mono text-gain">100 %</strong> de las piezas clave —el sistema de filtros y categorización de fondos, contrato único directo, autoselección de cuenta, Alias opcional y Supercheck— fueron aprobadas e implementadas.</span>
+                </li>
+              </ul>
+            </div>
+            <div class="lg:col-span-5">
+              <div class="p-5 rounded-2xl bg-canvas border border-white/10 space-y-4">
+                <span class="font-mono text-xs text-txtMuted uppercase tracking-wider block">SCORECARD DE VALIDACIÓN</span>
+                <div class="space-y-3 font-mono text-xs">
+                  <div>
+                    <div class="flex justify-between mb-1"><span class="text-txtMain">Puntuación SUS</span><span class="text-accentGlow font-bold">80.3 / 100</span></div>
+                    <div class="w-full h-2 bg-white/10 rounded-full overflow-hidden"><div class="bg-accentGlow h-full" style="width: 80.3%"></div></div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between mb-1"><span class="text-txtMain">Reducción de decisiones</span><span class="text-gain font-bold">-50.0 % (4 → 2)</span></div>
+                    <div class="w-full h-2 bg-white/10 rounded-full overflow-hidden"><div class="bg-gain h-full" style="width: 50%"></div></div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between mb-1"><span class="text-txtMain">Alcance MVP aprobado</span><span class="text-gain font-bold">100 %</span></div>
+                    <div class="w-full h-2 bg-white/10 rounded-full overflow-hidden"><div class="bg-gain h-full" style="width: 100%"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        html: `
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div class="lg:col-span-7 space-y-4">
+              <span class="font-mono text-xs text-accentGlow font-semibold block">HIGHLIGHT · ALINEACIÓN PROACTIVA</span>
+              <h3 class="text-xl sm:text-2xl font-bold text-txtMain">Auditoría Global · Alineación Proactiva</h3>
+              <p class="text-xs font-mono text-gain font-semibold">4 de 4 hallazgos globales resueltos de forma anticipada en MX</p>
+              <p class="text-sm text-txtMuted leading-relaxed">
+                Posterior al diseño, el equipo global compartió los principios de su auditoría transversal para optimizar la conversión de fondos. El ejercicio confirmó que nuestra solución en México ya incorporaba por adelantado las 4 palancas clave recomendadas:
+              </p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div class="p-3 rounded-xl bg-surface border border-white/10 space-y-0.5">
+                  <strong class="text-gain block">Entrada limpia sin alertas</strong>
+                  <span class="text-txtMuted">Sustitución de alertas intimidantes por beneficios claros antes de pedir compromisos.</span>
+                </div>
+                <div class="p-3 rounded-xl bg-surface border border-white/10 space-y-0.5">
+                  <strong class="text-gain block">Taxonomía comprensible</strong>
+                  <span class="text-txtMuted">Plazo, riesgo y liquidez a primer nivel sin tecnicismos bursátiles.</span>
+                </div>
+                <div class="p-3 rounded-xl bg-surface border border-white/10 space-y-0.5">
+                  <strong class="text-gain block">Simulador transparente</strong>
+                  <span class="text-txtMuted">Cálculo claro de títulos y saldo sobrante en tiempo real sin pantallas extra.</span>
+                </div>
+                <div class="p-3 rounded-xl bg-surface border border-white/10 space-y-0.5">
+                  <strong class="text-gain block">Simplificación de T&C</strong>
+                  <span class="text-txtMuted">Reducción de clics y carga cognitiva en el cierre legal mediante Supercheck.</span>
+                </div>
+              </div>
+            </div>
+            <div class="lg:col-span-5">
+              <!-- Checklist de Alineación Global MX -->
+              <div class="p-5 rounded-2xl bg-canvas border border-white/10 space-y-3.5">
+                <div class="flex items-center justify-between font-mono text-xs text-txtMuted pb-2 border-b border-white/10">
+                  <span>ESTÁNDAR GLOBAL · BENCHMARK MX</span>
+                  <span class="text-gain font-bold">4 / 4 CUMPLIDOS</span>
+                </div>
+
+                <div class="space-y-2.5 font-mono text-xs">
+                  <div class="p-2.5 rounded-xl bg-surface border border-white/10 flex items-center justify-between gap-2">
+                    <span class="text-txtMain font-semibold">01 · Entrada sin fricción</span>
+                    <span class="px-2 py-0.5 rounded bg-gain/20 text-gain font-bold shrink-0">✓ Resuelto</span>
+                  </div>
+                  <div class="p-2.5 rounded-xl bg-surface border border-white/10 flex items-center justify-between gap-2">
+                    <span class="text-txtMain font-semibold">02 · Catálogo filtrable</span>
+                    <span class="px-2 py-0.5 rounded bg-gain/20 text-gain font-bold shrink-0">✓ Resuelto</span>
+                  </div>
+                  <div class="p-2.5 rounded-xl bg-surface border border-white/10 flex items-center justify-between gap-2">
+                    <span class="text-txtMain font-semibold">03 · Cálculo de títulos</span>
+                    <span class="px-2 py-0.5 rounded bg-gain/20 text-gain font-bold shrink-0">✓ Resuelto</span>
+                  </div>
+                  <div class="p-2.5 rounded-xl bg-surface border border-white/10 flex items-center justify-between gap-2">
+                    <span class="text-txtMain font-semibold">04 · Cierre legal ágil</span>
+                    <span class="px-2 py-0.5 rounded bg-gain/20 text-gain font-bold shrink-0">✓ Resuelto</span>
+                  </div>
+                </div>
+
+                <div class="p-2.5 rounded-xl bg-gain/10 border border-gain/25 font-mono text-xs text-gain text-center">
+                  Propuesta local validada como referente de diseño antes de la auditoría transversal.
+                </div>
+              </div>
+            </div>
+          </div>
+        `
+      }
+    ];
+
+    function setResultSlide(idx) {
+      currentResultSlide = idx;
+      const panel = document.getElementById('result-panel');
+      if (panel) panel.setAttribute('aria-labelledby', `res-tab-${idx}`);
+
+      for (let i = 0; i < 2; i++) {
+        const tab = document.getElementById(`res-tab-${i}`);
+        const isActive = i === idx;
+        tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        tab.className = isActive
+          ? "px-3.5 py-1.5 rounded-lg font-mono text-xs font-semibold bg-gain text-canvas transition-all"
+          : "px-3.5 py-1.5 rounded-lg font-mono text-xs font-semibold text-txtMuted hover:text-white transition-all";
+      }
+      const container = document.getElementById('result-slide-content');
+      container.classList.remove('state-enter');
+      void container.offsetWidth;
+      container.classList.add('state-enter');
+      container.innerHTML = resultSlides[idx].html;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. PROTOTIPO DE ALTA FIDELIDAD (ESTADO SINCRONIZADO Y ACCESIBLE)
+    // -------------------------------------------------------------------------
+    let activeStation = 0;
+
+    let st0View = 'stories';
+    let st0Slide = 0;
+
+    let st1View = 'catalog';
+    let st1Term = 'corto';
+    let st1Sort = 'nombre';
+    let st1SelectedFund = 'Fondo Líquido Corto Plazo A';
+
+    let st2Amount = 300;
+    let st2OutOfHours = false;
+
+    let st3View = 'input';
+    let st3Alias = 'Para emergencia';
+
+    let st4View = 'tc';
+    let st4Checks = [true, true, true, true];
+    let st4DocsOpen = false;
+
+    const hifiFunds = [
+      { name: "Fondo Líquido Corto Plazo A", type: "Fondo de deuda", term: "corto", yieldYear: "10.50%", yieldMonth: "9.40%", risk: "Muy bajo", riskVal: 1, liq: "Mismo día", liqVal: 1, price: 20.00, serie: "D" },
+      { name: "Fondo Deuda Gubernamental B", type: "Fondo de deuda", term: "corto", yieldYear: "11.20%", yieldMonth: "9.80%", risk: "Bajo", riskVal: 2, liq: "24 horas", liqVal: 2, price: 35.00, serie: "B" },
+      { name: "Fondo Mediano Plazo C", type: "Fondo de deuda", term: "largo", yieldYear: "11.80%", yieldMonth: "10.10%", risk: "Medio", riskVal: 3, liq: "24 horas", liqVal: 2, price: 50.00, serie: "C" },
+      { name: "Fondo Renta Variable Global D", type: "Renta variable", term: "largo", yieldYear: "12.90%", yieldMonth: "10.80%", risk: "Alto", riskVal: 4, liq: "48 horas", liqVal: 3, price: 100.00, serie: "D" }
+    ];
+
+    function getSelectedFundObj() {
+      return hifiFunds.find(f => f.name === st1SelectedFund) || hifiFunds[0];
+    }
+
+    function getInvestmentSummary() {
+      const fund = getSelectedFundObj();
+      const price = fund.price;
+      const isBelowMin = !isNaN(st2Amount) && st2Amount > 0 && st2Amount < 50;
+      const valid = isNaN(st2Amount) || st2Amount < 50 ? 50 : st2Amount;
+      const titles = Math.max(1, Math.floor(valid / price));
+      const exact = (titles * price).toFixed(2);
+      const rest = Math.max(0, valid - (titles * price)).toFixed(2);
+      return { fund, price, valid, titles, exact, rest, isBelowMin };
+    }
+
+    function selectStation(idx) {
+      activeStation = idx;
+      for (let i = 0; i <= 4; i++) {
+        const btn = document.getElementById(`station-btn-${i}`);
+        const numBadge = btn.querySelector('span');
+        const statusTag = btn.querySelectorAll('span')[1];
+
+        if (i === idx) {
+          btn.setAttribute('aria-current', 'step');
+          btn.className = "w-full text-left p-4 rounded-2xl border border-accent bg-surfaceLight transition-all flex items-start gap-3.5 shadow-lg";
+          numBadge.className = "w-8 h-8 rounded-xl bg-accent text-white font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5";
+          statusTag.className = "font-mono text-[11px] px-2 py-0.5 rounded bg-accent/20 text-accentGlow font-semibold";
+          statusTag.textContent = "Activo";
+        } else {
+          btn.removeAttribute('aria-current');
+          btn.className = "w-full text-left p-4 rounded-2xl border border-white/10 hover:border-white/25 bg-surface/60 transition-all flex items-start gap-3.5";
+          numBadge.className = "w-8 h-8 rounded-xl bg-surfaceLight text-txtMuted font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5";
+          statusTag.className = "font-mono text-[11px] text-txtDim";
+          statusTag.textContent = "Explorar →";
+        }
+      }
+
+      renderHiFiScreen();
+    }
+
+    function updateAmountLive(val) {
+      st2Amount = parseFloat(val);
+      const box = document.getElementById('st2-calc-box');
+      const warnEl = document.getElementById('st2-min-warn');
+      if (!box) return;
+
+      const { price, valid, titles, exact, rest, isBelowMin } = getInvestmentSummary();
+
+      if (warnEl) {
+        if (isBelowMin) {
+          warnEl.className = "text-[11px] text-rose-700 font-semibold mt-1";
+          warnEl.textContent = "⚠ El monto mínimo de inversión es $50.00 (simulando con $50.00).";
+        } else {
+          warnEl.className = "text-[11px] text-slate-600 mt-1";
+          warnEl.textContent = "ⓘ Puedes invertir desde $50.00 (Saldo disponible: $15,000.00)";
+        }
+      }
+
+      if (st2OutOfHours) {
+        box.innerHTML = `
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-center space-y-1">
+            <span class="text-[11px] font-bold text-amber-900 block">ⓘ Fuera de horario. Se ejecutará el siguiente día hábil.</span>
+            <span class="text-xs text-slate-700 block">Monto aproximado:</span>
+            <div class="text-2xl font-bold text-bankNavy">$${valid.toFixed(2)}</div>
+            <p class="text-[11px] text-slate-700">El monto se ajustará al precio del título vigente al abrir mercado.</p>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
+            <span class="text-xs text-slate-700 block">Tu compra será de:</span>
+            <div class="text-2xl font-bold text-bankNavy">$${exact}</div>
+            <p class="text-[11px] text-slate-700 leading-normal">
+              Ajustamos el monto porque cada título cuesta $${price}. Comprarás <strong>${titles} títulos</strong>.
+            </p>
+            <p class="text-[11px] font-semibold text-emerald-800">
+              El restante ($${rest}) se quedará en tu cuenta.
+            </p>
+          </div>
+        `;
+      }
+    }
+
+    function updateAliasLive(val) {
+      st3Alias = val;
+    }
+
+    function toggleAllChecks(checked) {
+      st4Checks = [checked, checked, checked, checked];
+      renderHiFiScreen();
+    }
+
+    function toggleSingleCheck(idx, checked) {
+      st4Checks[idx] = checked;
+      renderHiFiScreen();
+    }
+
+    function renderExternalControls() {
+      const ext = document.getElementById('external-sim-controls');
+      if (!ext) return;
+
+      if (activeStation === 2) {
+        ext.innerHTML = `
+          <div class="p-3.5 rounded-2xl bg-surface border border-white/10 space-y-2.5">
+            <span class="font-mono text-[11px] text-accentGlow uppercase tracking-wider font-semibold block">
+              Controles de simulación (externos al flujo)
+            </span>
+            <div class="grid grid-cols-3 gap-1.5 font-mono text-xs">
+              <button onclick="st2Amount=100; renderHiFiScreen();" class="py-1.5 rounded-lg bg-surfaceLight hover:bg-accent text-txtMain font-semibold transition-colors">$100</button>
+              <button onclick="st2Amount=300; renderHiFiScreen();" class="py-1.5 rounded-lg bg-surfaceLight hover:bg-accent text-txtMain font-semibold transition-colors">$300</button>
+              <button onclick="st2Amount=1000; renderHiFiScreen();" class="py-1.5 rounded-lg bg-surfaceLight hover:bg-accent text-txtMain font-semibold transition-colors">$1,000</button>
+            </div>
+            <label class="flex items-center justify-between pt-1 font-mono text-xs text-txtMuted cursor-pointer">
+              <span>Simular ventana fuera de horario</span>
+              <input type="checkbox" ${st2OutOfHours ? 'checked' : ''} onchange="st2OutOfHours=this.checked; renderHiFiScreen();" class="accent-accent w-4 h-4" />
+            </label>
+          </div>
+        `;
+      } else if (activeStation === 3) {
+        ext.innerHTML = `
+          <div class="p-3.5 rounded-2xl bg-surface border border-white/10 space-y-2">
+            <span class="font-mono text-[11px] text-accentGlow uppercase tracking-wider font-semibold block">
+              Controles de vista (externos al flujo)
+            </span>
+            <div class="grid grid-cols-2 gap-1.5 font-mono text-xs">
+              <button onclick="st3View='input'; renderHiFiScreen();" class="py-1.5 rounded-lg font-semibold transition-colors ${st3View==='input' ? 'bg-accent text-white' : 'bg-surfaceLight text-txtMuted hover:text-white'}">
+                Paso 3 de 4 (Input)
+              </button>
+              <button onclick="st3View='home'; renderHiFiScreen();" class="py-1.5 rounded-lg font-semibold transition-colors ${st3View==='home' ? 'bg-accent text-white' : 'bg-surfaceLight text-txtMuted hover:text-white'}">
+                Ver en Home
+              </button>
+            </div>
+          </div>
+        `;
+      } else {
+        ext.innerHTML = '';
+      }
+    }
+
+    function renderHiFiScreen() {
+      const screen = document.getElementById('hifi-screen');
+      const statusbar = document.getElementById('device-statusbar');
+      const { fund, price, valid, titles, exact, rest, isBelowMin } = getInvestmentSummary();
+
+      screen.classList.remove('state-enter');
+      void screen.offsetWidth;
+      screen.classList.add('state-enter');
+
+      renderExternalControls();
+
+      if (activeStation === 0 && st0View === 'stories') {
+        statusbar.className = "flex items-center justify-between px-6 pt-3 pb-2 text-[11px] font-semibold transition-colors bg-bankNavy text-white";
+      } else {
+        statusbar.className = "flex items-center justify-between px-6 pt-3 pb-2 text-[11px] font-semibold transition-colors bg-white text-slate-800 border-b border-slate-100";
+      }
+
+      // =======================================================================
+      // ESTACIÓN 00: ONBOARDING (3 HISTORIAS) & OFFER PAGE
+      // =======================================================================
+      if (activeStation === 0) {
+        if (st0View === 'stories') {
+          const stories = [
+            {
+              title: "Una inversión para cada plan",
+              subtitle: "Invertir en fondos tiene más sentido cuando sabes por qué lo haces, tú decides. Por ejemplo:",
+              bullets: ["Irte de viaje", "Hacer crecer tu patrimonio", "Tener un colchón de emergencias", "Pensar en tu jubilación"],
+              icon: "⚑"
+            },
+            {
+              title: "La disponibilidad que tú elijas",
+              subtitle: "Según el fondo que elijas, podrás retirar tu dinero en:",
+              bullets: ["Mismo día", "24 horas", "48 horas", "72 horas"],
+              icon: "◷"
+            },
+            {
+              title: "Al ritmo que necesites",
+              subtitle: "Que tu dinero trabaje para ti de acuerdo a tus planes a corto o largo plazo.",
+              bullets: ["¡Y siempre podrás monitorear desde tu app!"],
+              icon: "↗"
+            }
+          ];
+          const s = stories[st0Slide];
+
+          screen.innerHTML = `
+            <div class="bg-bankNavy text-white flex-1 p-5 flex flex-col justify-between">
+              <div>
+                <div class="grid grid-cols-3 gap-1.5 mb-4" role="progressbar" aria-valuenow="${st0Slide + 1}" aria-valuemin="1" aria-valuemax="3" aria-label="Historia ${st0Slide + 1} de 3">
+                  ${[0,1,2].map(i => `<div class="h-1 rounded-full ${i <= st0Slide ? 'bg-white' : 'bg-white/25'}"></div>`).join('')}
+                </div>
+
+                <div class="flex items-center justify-between text-[11px] text-white/90 mb-6">
+                  <div class="flex gap-2">
+                    <button onclick="st0Slide = Math.max(0, st0Slide - 1); renderHiFiScreen();" class="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25">‹ Volver</button>
+                    <button onclick="st0Slide = Math.min(2, st0Slide + 1); renderHiFiScreen();" class="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25">Avanzar ›</button>
+                  </div>
+                  <button onclick="st0View='offer'; renderHiFiScreen();" class="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25">Saltar ✕</button>
+                </div>
+
+                <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-sky-400/20 border border-sky-300/30 flex items-center justify-center text-3xl text-sky-300" aria-hidden="true">
+                  ${s.icon}
+                </div>
+
+                <h4 class="text-2xl font-bold text-center leading-normal mb-3">${s.title}</h4>
+                <p class="text-xs text-slate-200 text-center leading-relaxed mb-4">${s.subtitle}</p>
+
+                <ul class="space-y-2 text-xs text-white max-w-[260px] mx-auto">
+                  ${s.bullets.map(b => `<li class="flex items-center gap-2"><span class="w-2 h-1 bg-sky-300 rounded-full shrink-0" aria-hidden="true"></span><span>${b}</span></li>`).join('')}
+                </ul>
+              </div>
+
+              <div class="pt-4">
+                <button onclick="if(st0Slide < 2){ st0Slide++; } else { st0View='offer'; } renderHiFiScreen();" class="w-full py-3.5 bg-white text-bankNavy font-bold text-xs rounded-lg shadow hover:bg-slate-100 transition-colors">
+                  ${st0Slide < 2 ? 'Continuar' : 'Ir a Offer Page →'}
+                </button>
+              </div>
+            </div>
+          `;
+        } else {
+          screen.innerHTML = `
+            <div class="bg-white p-5 flex-1 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between text-xs text-bankNavy font-semibold mb-4">
+                  <button onclick="st0View='stories'; st0Slide=0; renderHiFiScreen();" class="text-bankBlue underline text-[11px]">‹ Ver historias</button>
+                  <span>Fondos de inversión</span>
+                  <span class="text-slate-600">Ayuda</span>
+                </div>
+
+                <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-sky-100 text-bankBlue flex items-center justify-center text-xl font-bold" aria-hidden="true">
+                  ◉
+                </div>
+
+                <h4 class="text-2xl font-bold text-bankNavy text-center leading-normal mb-1.5">
+                  Dale dirección a tu inversión
+                </h4>
+                <p class="text-xs text-slate-700 text-center mb-4">
+                  Al contratar un fondo, tu dinero tiene la posibilidad de crecer de acuerdo a tus planes.
+                </p>
+
+                <div class="space-y-2 mb-4">
+                  <span class="text-xs font-bold text-bankNavy block">Algunos beneficios</span>
+                  <ul class="space-y-1.5 text-[11px] text-slate-700">
+                    <li class="flex items-start gap-2"><span class="text-bankNavy font-bold" aria-hidden="true">—</span><span>Invierte desde <strong>$50</strong>.</span></li>
+                    <li class="flex items-start gap-2"><span class="text-bankNavy font-bold" aria-hidden="true">—</span><span>Elige entre una variedad de fondos según tus objetivos.</span></li>
+                    <li class="flex items-start gap-2"><span class="text-bankNavy font-bold" aria-hidden="true">—</span><span>Incrementa y retira tu dinero, de acuerdo al fondo contratado.</span></li>
+                    <li class="flex items-start gap-2"><span class="text-bankNavy font-bold" aria-hidden="true">—</span><span>Consulta cómo va tu inversión desde tu app.</span></li>
+                  </ul>
+                </div>
+
+                <div class="p-3 rounded-xl bg-slate-100 border border-slate-200 space-y-1">
+                  <span class="text-[11px] font-bold text-bankNavy block">📄 Sobre nuestro servicio de inversión</span>
+                  <p class="text-[11px] text-slate-700 leading-normal">
+                    El servicio de ejecución nos obliga a recibir, transmitir y ejecutar las órdenes sobre tus productos financieros en los términos en que las instruyas.
+                  </p>
+                </div>
+              </div>
+
+              <button onclick="selectStation(1)" class="w-full py-3.5 mt-4 bg-bankRoyal hover:bg-bankNavy text-white font-bold text-xs rounded-lg transition-colors shadow">
+                ¡Vamos a invertir!
+              </button>
+            </div>
+          `;
+        }
+      }
+
+      // =======================================================================
+      // ESTACIÓN 01: FONDOS DE INVERSIÓN (1 DE 4) & FICHA "CONOCER FONDO"
+      // =======================================================================
+      else if (activeStation === 1) {
+        if (st1View === 'catalog') {
+          let list = hifiFunds.filter(f => st1Term === 'todos' ? true : f.term === st1Term);
+          if (st1Sort === 'riesgo_asc') list.sort((a,b) => a.riskVal - b.riskVal);
+          if (st1Sort === 'riesgo_desc') list.sort((a,b) => b.riskVal - a.riskVal);
+          if (st1Sort === 'liq_desc') list.sort((a,b) => a.liqVal - b.liqVal);
+
+          screen.innerHTML = `
+            <div class="bg-white p-5 flex-1 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between text-xs text-bankNavy font-semibold mb-3">
+                  <span>Invertir en fondos</span>
+                  <span class="px-2 py-0.5 rounded-full bg-slate-100 font-mono text-[11px] text-slate-700">1 de 4</span>
+                </div>
+
+                <h4 class="text-xl font-bold text-bankNavy mb-1">Fondos de inversión</h4>
+                <p class="text-xs text-slate-700 mb-3">Compara y elige de acuerdo a la meta que quieres lograr.</p>
+
+                <div class="flex gap-1.5 mb-3 text-[11px] font-semibold" role="group" aria-label="Filtrar por plazo">
+                  <button onclick="st1Term='corto'; renderHiFiScreen();" aria-pressed="${st1Term==='corto'}" class="px-3 py-1.5 rounded-lg transition-colors ${st1Term==='corto' ? 'bg-bankRoyal text-white' : 'bg-slate-100 text-slate-700'}">Corto plazo</button>
+                  <button onclick="st1Term='largo'; renderHiFiScreen();" aria-pressed="${st1Term==='largo'}" class="px-3 py-1.5 rounded-lg transition-colors ${st1Term==='largo' ? 'bg-bankRoyal text-white' : 'bg-slate-100 text-slate-700'}">Largo plazo</button>
+                  <button onclick="st1Term='todos'; renderHiFiScreen();" aria-pressed="${st1Term==='todos'}" class="px-3 py-1.5 rounded-lg transition-colors ${st1Term==='todos' ? 'bg-bankRoyal text-white' : 'bg-slate-100 text-slate-700'}">Todos</button>
+                </div>
+
+                <div class="flex items-center justify-between mb-3 text-[11px]">
+                  <label for="st1-sort-select" class="sr-only">Ordenar fondos</label>
+                  <select id="st1-sort-select" onchange="st1Sort=this.value; renderHiFiScreen();" class="font-semibold text-bankNavy bg-transparent cursor-pointer rounded px-1">
+                    <option value="nombre" ${st1Sort==='nombre'?'selected':''}>Ordenar por nombre ⌄</option>
+                    <option value="riesgo_asc" ${st1Sort==='riesgo_asc'?'selected':''}>Menor a mayor riesgo ⌄</option>
+                    <option value="riesgo_desc" ${st1Sort==='riesgo_desc'?'selected':''}>Mayor a menor riesgo ⌄</option>
+                    <option value="liq_desc" ${st1Sort==='liq_desc'?'selected':''}>Mayor a menor liquidez ⌄</option>
+                  </select>
+                  <span class="font-mono text-[11px] text-slate-600">Toca una card</span>
+                </div>
+
+                <div class="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+                  ${list.map(f => `
+                    <button onclick="st1SelectedFund='${f.name}'; st1View='detail'; renderHiFiScreen();" class="w-full text-left p-3.5 rounded-xl bg-slate-50 hover:bg-sky-50/60 border border-slate-200 hover:border-bankBlue transition-all">
+                      <div class="font-bold text-xs text-bankBlue mb-2">${f.name}</div>
+                      <div class="space-y-1 text-[11px]">
+                        <div class="flex justify-between">
+                          <span class="text-slate-600">Rendimiento último año</span>
+                          <span class="font-bold text-slate-900">${f.yieldYear} <span class="text-emerald-700">▲</span></span>
+                        </div>
+                        <div class="flex justify-between">
+                          <span class="text-slate-600">Riesgo</span>
+                          <span class="font-semibold text-slate-800">${f.risk}</span>
+                        </div>
+                        <div class="flex justify-between">
+                          <span class="text-slate-600">Liquidez</span>
+                          <span class="font-semibold text-slate-800">${f.liq}</span>
+                        </div>
+                      </div>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <p class="text-[11px] text-slate-600 pt-2 border-t border-slate-100">
+                Haz clic en cualquier fondo para abrir su ficha "Conocer fondo".
+              </p>
+            </div>
+          `;
+        } else {
+          screen.innerHTML = `
+            <div class="bg-white p-5 flex-1 flex flex-col justify-between">
+              <div class="overflow-y-auto max-h-[430px] pr-1 space-y-3">
+                <div class="flex items-center justify-between text-xs text-bankNavy font-semibold">
+                  <button onclick="st1View='catalog'; renderHiFiScreen();" class="text-bankBlue">‹ Volver al listado</button>
+                  <span>Conocer fondo</span>
+                </div>
+
+                <div>
+                  <h4 class="text-lg font-bold text-bankNavy leading-normal">${fund.name}</h4>
+                  <span class="inline-block mt-1 px-2 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700">${fund.type}</span>
+                  <p class="text-[11px] text-slate-700 mt-1.5">Estrategia alineada a tu horizonte con disponibilidad ${fund.liq.toLowerCase()}.</p>
+                </div>
+
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span class="text-[11px] font-bold text-bankNavy block mb-2">Rendimiento histórico</span>
+                  <div class="grid grid-cols-2 divide-x divide-slate-200 bg-white p-2.5 rounded-lg border border-slate-100 text-center">
+                    <div>
+                      <span class="text-[11px] text-slate-600 block">Último mes</span>
+                      <span class="text-sm font-bold text-bankNavy">${fund.yieldMonth} <span class="text-emerald-700 text-xs">▲</span></span>
+                    </div>
+                    <div>
+                      <span class="text-[11px] text-slate-600 block">Último año</span>
+                      <span class="text-sm font-bold text-bankNavy">${fund.yieldYear} <span class="text-emerald-700 text-xs">▲</span></span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]">
+                  <span class="font-bold text-bankNavy block mb-1">Información general</span>
+                  <div class="flex justify-between"><span class="text-slate-600">Monto mínimo</span><span class="font-bold">$50.00</span></div>
+                  <div class="flex justify-between"><span class="text-slate-600">Precio por título</span><span class="font-bold">$${fund.price}</span></div>
+                  <div class="flex justify-between"><span class="text-slate-600">Riesgo</span><span class="font-bold">${fund.risk}</span></div>
+                  <div class="flex justify-between"><span class="text-slate-600">Liquidez</span><span class="font-bold">${fund.liq}</span></div>
+                  <div class="flex justify-between"><span class="text-slate-600">Horario operación</span><span class="font-bold">Días hábiles 8:30 a 13:30 h</span></div>
+                </div>
+              </div>
+
+              <button onclick="st1View='catalog'; selectStation(2);" class="w-full py-3.5 mt-3 bg-bankRoyal hover:bg-bankNavy text-white font-bold text-xs rounded-lg transition-colors">
+                Seleccionar fondo
+              </button>
+            </div>
+          `;
+        }
+      }
+
+      // =======================================================================
+      // ESTACIÓN 02: MONTO DE INVERSIÓN (2 DE 4) · SIMULADOR SINCRONIZADO
+      // =======================================================================
+      else if (activeStation === 2) {
+        screen.innerHTML = `
+          <div class="bg-white p-5 flex-1 flex flex-col justify-between">
+            <div class="space-y-3.5">
+              <div class="flex items-center justify-between text-xs text-bankNavy font-semibold">
+                <span>Invertir en fondos</span>
+                <span class="px-2 py-0.5 rounded-full bg-slate-100 font-mono text-[11px] text-slate-700">2 de 4</span>
+              </div>
+
+              <div class="p-3 rounded-xl bg-bankRoyal text-white text-[11px] flex items-center justify-between">
+                <div>
+                  <span class="font-bold block">${fund.name}</span>
+                  <span class="text-sky-200 text-[11px]">Liquidez: ${fund.liq} · Cuenta •1234</span>
+                </div>
+                <button onclick="selectStation(1)" class="underline text-[11px] text-sky-200 hover:text-white shrink-0 ml-2">Modificar</button>
+              </div>
+
+              <div>
+                <h4 class="text-xl font-bold text-bankNavy">Monto de inversión</h4>
+                <p class="text-xs text-slate-700">Es momento de poner a trabajar tu dinero.</p>
+              </div>
+
+              <div>
+                <label for="st2-amount-input" class="text-xs font-bold text-bankNavy block mb-1">¿Cuánto te gustaría invertir?</label>
+                <div class="flex items-center border-2 border-bankBlue rounded-lg px-3 py-2 bg-slate-50">
+                  <span class="font-bold text-slate-600 mr-1.5" aria-hidden="true">$</span>
+                  <input id="st2-amount-input" type="number" min="50" value="${isNaN(st2Amount) ? '' : st2Amount}" oninput="updateAmountLive(this.value);" class="w-full font-bold text-base text-bankNavy bg-transparent rounded" />
+                </div>
+                <p id="st2-min-warn" class="text-[11px] ${isBelowMin ? 'text-rose-700 font-semibold' : 'text-slate-600'} mt-1">
+                  ${isBelowMin ? '⚠ El monto mínimo de inversión es $50.00 (simulando con $50.00).' : 'ⓘ Puedes invertir desde $50.00 (Saldo disponible: $15,000.00)'}
+                </p>
+              </div>
+
+              <div id="st2-calc-box" aria-live="polite">
+                ${st2OutOfHours ? `
+                  <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-center space-y-1">
+                    <span class="text-[11px] font-bold text-amber-900 block">ⓘ Fuera de horario. Se ejecutará el siguiente día hábil.</span>
+                    <span class="text-xs text-slate-700 block">Monto aproximado:</span>
+                    <div class="text-2xl font-bold text-bankNavy">$${valid.toFixed(2)}</div>
+                    <p class="text-[11px] text-slate-700">El monto se ajustará al precio del título vigente al abrir mercado.</p>
+                  </div>
+                ` : `
+                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
+                    <span class="text-xs text-slate-700 block">Tu compra será de:</span>
+                    <div class="text-2xl font-bold text-bankNavy">$${exact}</div>
+                    <p class="text-[11px] text-slate-700 leading-normal">
+                      Ajustamos el monto porque cada título cuesta $${price}. Comprarás <strong>${titles} títulos</strong>.
+                    </p>
+                    <p class="text-[11px] font-semibold text-emerald-800">
+                      El restante ($${rest}) se quedará en tu cuenta.
+                    </p>
+                  </div>
+                `}
+              </div>
+            </div>
+
+            <button onclick="selectStation(3)" class="w-full py-3.5 mt-3 bg-bankRoyal hover:bg-bankNavy text-white font-bold text-xs rounded-lg transition-colors">
+              Continuar
+            </button>
+          </div>
+        `;
+      }
+
+      // =======================================================================
+      // ESTACIÓN 03: NOMBRE DE LA INVERSIÓN (3 DE 4) · SINCRONIZADO
+      // =======================================================================
+      else if (activeStation === 3) {
+        const displayAlias = st3Alias.trim() === '' ? 'FND-000' : st3Alias;
+        screen.innerHTML = `
+          <div class="bg-white p-5 flex-1 flex flex-col justify-between">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between text-xs text-bankNavy font-semibold">
+                <span>Invertir en fondos</span>
+                <span class="px-2 py-0.5 rounded-full bg-slate-100 font-mono text-[11px] text-slate-700">${st3View === 'input' ? '3 de 4' : 'Inicio'}</span>
+              </div>
+
+              ${st3View === 'input' ? `
+                <div class="space-y-2">
+                  <div class="p-3 rounded-xl bg-bankRoyal text-white text-[11px] flex justify-between items-start">
+                    <div>
+                      <span class="font-bold block">${fund.name}</span>
+                      <span class="text-sky-200 text-[11px]">Cuenta Nómina •1234 · $15,000.00</span>
+                    </div>
+                    <button onclick="selectStation(1)" class="underline text-[11px] text-sky-200 hover:text-white shrink-0 ml-2">Modificar</button>
+                  </div>
+                  <div class="p-3 rounded-xl bg-bankRoyal text-white text-[11px] flex justify-between items-center">
+                    <div>
+                      <span class="text-sky-200 text-[11px] block">Monto de la inversión</span>
+                      <span class="text-base font-bold">$${exact} <span class="text-[11px] font-normal text-sky-200">(${titles} títulos)</span></span>
+                    </div>
+                    <button onclick="selectStation(2)" class="underline text-[11px] text-sky-200 hover:text-white shrink-0 ml-2">Modificar</button>
+                  </div>
+                </div>
+
+                <div class="pt-1">
+                  <label for="st3-alias-input" class="text-lg font-bold text-bankNavy block">Nombre de la inversión</label>
+                  <p class="text-xs text-slate-700 mt-0.5 mb-2.5">
+                    Te ayudará a identificar tu plan, con independencia del nombre del fondo.
+                  </p>
+                  <input id="st3-alias-input" type="text" maxlength="24" value="${st3Alias}" oninput="updateAliasLive(this.value);" placeholder="Nombre (opcional)" class="w-full border-2 border-bankBlue rounded-lg px-3 py-2.5 text-xs font-bold text-bankNavy bg-slate-50" />
+                </div>
+              ` : `
+                <div class="space-y-3 pt-1">
+                  <span class="text-xs font-bold text-bankNavy block">Impacto en la pantalla principal (Home):</span>
+                  
+                  <div class="p-3 rounded-xl bg-slate-100 border border-slate-200 opacity-85">
+                    <span class="font-mono text-[11px] uppercase text-slate-600 block mb-1">Experiencia anterior (clave técnica)</span>
+                    <div class="flex justify-between items-center">
+                      <span class="font-bold text-sm text-slate-600 line-through">FND-000</span>
+                      <span class="text-xs text-slate-600">•5326</span>
+                    </div>
+                    <span class="text-sm font-bold text-slate-700">$${exact}</span>
+                  </div>
+
+                  <div class="p-4 rounded-xl bg-white border-2 border-bankBlue shadow-md">
+                    <span class="font-mono text-[11px] uppercase text-bankBlue font-bold block mb-1">Solución con Efecto IKEA + Goal Priming</span>
+                    <div class="flex justify-between items-center">
+                      <span class="font-bold text-base text-bankNavy">${displayAlias}</span>
+                      <span class="text-xs text-slate-600">•3338</span>
+                    </div>
+                    <div class="text-xl font-bold text-bankNavy mt-1">$${exact}</div>
+                    <span class="text-[11px] text-slate-600">Monto invertido</span>
+                  </div>
+                </div>
+              `}
+            </div>
+
+            <button onclick="selectStation(4)" class="w-full py-3.5 mt-3 bg-bankRoyal hover:bg-bankNavy text-white font-bold text-xs rounded-lg transition-colors">
+              Continuar
+            </button>
+          </div>
+        `;
+      }
+
+      // =======================================================================
+      // ESTACIÓN 04: T&C SUPERCHECK (4 DE 4), RESUMEN Y RECIBO EXITOSO
+      // =======================================================================
+      else if (activeStation === 4) {
+        const displayAlias = st3Alias.trim() === '' ? 'Para emergencia' : st3Alias;
+        const allChecked = st4Checks.every(Boolean);
+        const tcItems = [
+          "Acepto el contrato de productos y servicios múltiples moneda nacional.",
+          "Confirmo que se me proporcionó el DICI y acepto el Prospecto de información.",
+          "Confirmo que la Guía de servicios de inversión fue puesta a mi disposición.",
+          "Acepto designar los mismos beneficiarios señalados en mi cuenta."
+        ];
+
+        if (st4View === 'tc') {
+          screen.innerHTML = `
+            <div class="bg-white p-5 flex-1 flex flex-col justify-between">
+              <div class="space-y-2.5 overflow-y-auto max-h-[430px] pr-1">
+                <div class="flex items-center justify-between text-xs text-bankNavy font-semibold">
+                  <span>Términos y condiciones</span>
+                  <span class="px-2 py-0.5 rounded-full bg-slate-100 font-mono text-[11px] text-slate-700">4 de 4</span>
+                </div>
+
+                <button onclick="st4DocsOpen=!st4DocsOpen; renderHiFiScreen();" aria-expanded="${st4DocsOpen}" class="w-full p-2.5 rounded-lg bg-slate-100 flex items-center justify-between text-[11px] font-bold text-bankNavy">
+                  <span>Documentos de contratación y compra</span>
+                  <span aria-hidden="true">${st4DocsOpen ? '−' : '+'}</span>
+                </button>
+                ${st4DocsOpen ? `
+                  <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700 space-y-1">
+                    <div>📄 Contrato de servicios múltiples moneda nacional</div>
+                    <div>📄 Documento con Información Clave (DICI) y Prospecto</div>
+                    <div>📄 Guía de servicios de inversión</div>
+                  </div>
+                ` : ''}
+
+                <label class="flex items-center gap-2.5 p-2.5 rounded-lg bg-sky-50 border border-bankBlue/40 cursor-pointer">
+                  <input type="checkbox" ${allChecked ? 'checked' : ''} onchange="toggleAllChecks(this.checked);" class="w-4 h-4 accent-bankRoyal" />
+                  <span class="text-xs font-bold text-bankNavy">Seleccionar todos</span>
+                </label>
+
+                <div class="space-y-1.5 text-[11px] text-slate-700 pl-2 border-l-2 border-slate-200">
+                  ${tcItems.map((text, idx) => `
+                    <label class="flex items-start gap-2 p-2 bg-slate-50 hover:bg-slate-100 rounded cursor-pointer">
+                      <input type="checkbox" ${st4Checks[idx] ? 'checked' : ''} onchange="toggleSingleCheck(${idx}, this.checked);" class="mt-0.5 accent-bankRoyal shrink-0" />
+                      <span>${text}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+
+              <button ${!allChecked ? 'disabled' : ''} onclick="if(${allChecked}){ st4View='summary'; renderHiFiScreen(); }" class="w-full py-3.5 mt-3 ${allChecked ? 'bg-bankRoyal hover:bg-bankNavy text-white cursor-pointer' : 'bg-slate-200 text-slate-600 cursor-not-allowed'} font-bold text-xs rounded-lg transition-colors">
+                Continuar al Resumen
+              </button>
+            </div>
+          `;
+        } else if (st4View === 'summary') {
+          screen.innerHTML = `
+            <div class="bg-white p-5 flex-1 flex flex-col justify-between">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between text-xs text-bankNavy font-semibold mb-1">
+                  <button onclick="st4View='tc'; renderHiFiScreen();" class="text-bankBlue">‹ T&C</button>
+                  <span>Resumen de operación</span>
+                </div>
+
+                <div class="p-3 rounded-xl bg-bankRoyal text-white text-[11px] space-y-1">
+                  <div class="flex justify-between font-bold">
+                    <span>${fund.name}</span>
+                    <button onclick="selectStation(1)" class="underline font-normal text-[11px] text-sky-200 hover:text-white shrink-0 ml-2">Modificar</button>
+                  </div>
+                  <div class="flex justify-between text-sky-200 text-[11px]"><span>Cuenta Nómina •1234</span><span>$15,000.00</span></div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-bankRoyal text-white text-[11px] flex justify-between items-center">
+                  <div>
+                    <span class="text-sky-200 text-[11px] block">Monto de la inversión</span>
+                    <div class="text-lg font-bold">$${exact} <span class="text-[11px] font-normal text-sky-200">· ${titles} títulos ($${price} c/u)</span></div>
+                  </div>
+                  <button onclick="selectStation(2)" class="underline font-normal text-[11px] text-sky-200 hover:text-white shrink-0 ml-2">Modificar</button>
+                </div>
+
+                <div class="p-3 rounded-xl bg-bankRoyal text-white text-[11px] flex justify-between items-center">
+                  <div>
+                    <span class="text-sky-200 text-[11px] block">Nombre de la inversión</span>
+                    <span class="font-bold">${displayAlias}</span>
+                  </div>
+                  <button onclick="selectStation(3)" class="underline font-normal text-[11px] text-sky-200 hover:text-white shrink-0 ml-2">Modificar</button>
+                </div>
+
+                <div class="p-3 rounded-xl bg-bankRoyal text-white text-[11px] flex justify-between items-center">
+                  <div>
+                    <span class="font-bold block">Términos y condiciones</span>
+                    <span class="text-emerald-300 text-[11px]">✓ Aceptados (Supercheck)</span>
+                  </div>
+                  <button onclick="st4View='tc'; renderHiFiScreen();" class="underline text-[11px] text-sky-200 hover:text-white shrink-0 ml-2">Consultar</button>
+                </div>
+              </div>
+
+              <button onclick="st4View='receipt'; renderHiFiScreen(); showToast('¡Contratación y compra exitosa! Flujo completado en 9 vistas.');" class="w-full py-3.5 mt-3 bg-bankBlue hover:bg-bankRoyal text-white font-bold text-xs rounded-lg transition-colors shadow">
+                Confirmar
+              </button>
+            </div>
+          `;
+        } else {
+          screen.innerHTML = `
+            <div class="bg-white p-5 flex-1 flex flex-col justify-between">
+              <div class="space-y-3">
+                <div class="p-4 rounded-2xl bg-bankMint text-center space-y-1">
+                  <div class="w-9 h-9 mx-auto rounded-full bg-emerald-700 text-white flex items-center justify-center font-bold text-sm" aria-hidden="true">✓</div>
+                  <h4 class="text-lg font-bold text-bankNavy leading-normal">Contratación y compra exitosa</h4>
+                  <span class="text-[11px] text-slate-700 block">Monto</span>
+                  <div class="text-2xl font-bold text-bankNavy">$${exact}</div>
+                  <p class="text-[11px] text-slate-700">Ya puedes verlo reflejado como <strong>"${displayAlias}"</strong>.</p>
+                </div>
+
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-[11px]">
+                  <div class="flex justify-between"><span class="text-slate-600">Cuenta asociada</span><span class="font-bold">Cuenta Nómina •1234</span></div>
+                  <div class="flex justify-between"><span class="text-slate-600">Tipo de operación</span><span class="font-bold">Contratación</span></div>
+                  <div class="flex justify-between"><span class="text-slate-600">Servicio de inversión</span><span class="font-bold">De ejecución</span></div>
+                  <div class="flex justify-between"><span class="text-slate-600">Número de títulos</span><span class="font-bold">${titles} ($${price} c/u)</span></div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-bankRoyal text-white flex items-center justify-between">
+                  <div>
+                    <span class="font-bold text-xs block">¿Quieres invertir de nuevo?</span>
+                    <span class="text-[11px] text-sky-200">Explora otras opciones de fondos.</span>
+                  </div>
+                  <button onclick="st4View='tc'; st4Checks=[true,true,true,true]; selectStation(0);" class="px-2.5 py-1.5 rounded bg-white text-bankNavy font-bold text-[11px]">Reiniciar</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = message;
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 3400);
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. SCROLLSPY & BARRA DE PROGRESO DE LECTURA
+    // -------------------------------------------------------------------------
+    function initScrollNavigation() {
+      const progressEl = document.getElementById('read-progress');
+      const navLinks = document.querySelectorAll('[data-nav-target]');
+      const sectionIds = ['sec-01', 'sec-02', 'sec-03', 'sec-04', 'sec-05'];
+      const sections = sectionIds.map(id => document.getElementById(id)).filter(Boolean);
+
+      function updateScrollUI() {
+        const scrollTop = window.scrollY || document.documentElement.scrollTop;
+        const docHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+        if (progressEl && docHeight > 0) {
+          const pct = Math.min(100, Math.max(0, (scrollTop / docHeight) * 100));
+          progressEl.style.width = pct + '%';
+        }
+
+        let currentId = '';
+        const offset = 180;
+        for (const sec of sections) {
+          if (scrollTop >= sec.offsetTop - offset) {
+            currentId = sec.id;
+          }
+        }
+
+        navLinks.forEach(link => {
+          if (link.getAttribute('data-nav-target') === currentId) {
+            link.setAttribute('aria-current', 'location');
+          } else {
+            link.removeAttribute('aria-current');
+          }
+        });
+      }
+
+      window.addEventListener('scroll', updateScrollUI, { passive: true });
+      updateScrollUI();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initScrollNavigation();
+      setTradeSlide(0);
+      setResultSlide(0);
+      selectStation(0);
+    });
+  </script>
+</body>
+</html>
